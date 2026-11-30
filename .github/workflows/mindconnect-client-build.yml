@@ -7,6 +7,11 @@
 name: MindConnect client builds
 
 on:
+  # This branch also builds on push. Opening the pull request needs a
+  # collaborator token, which this run does not have.
+  push:
+    branches:
+      - cursor/unattended-oneclick-msi-7566
   workflow_dispatch:
     inputs:
       scope:
