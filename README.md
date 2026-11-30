@@ -107,9 +107,11 @@ After that, a controller connects with the device ID and this password. No one h
 
 ### Android
 
-The unattended CI APK is built with `MINDCONNECT_UNATTENDED=1`. On first launch it turns on start-at-boot, asks for screen capture, and opens Accessibility settings. The password file is `unattended-password.txt` in the app files directory.
+The unattended CI APK is built with `MINDCONNECT_UNATTENDED=1`. The first launch is a setup screen for Accessibility (system name RustDesk Input), battery optimization, display over other apps, notifications, and start on boot, plus a note to allow the phone maker's autostart. The floating bubble is off unless you turn it on. The foreground notification stays, titled MindConnect, with no sound. The password file is `unattended-password.txt` in the app files directory.
 
-Android cannot grant screen capture or accessibility by itself. Those are one-time on-device prompts unless the device is rooted or enrolled in MDM that can push the grants. After a reboot, MediaProjection does not survive, so screen capture needs that grant again until the device is managed. The host process still starts on boot and registers with the server.
+Hiding the app icon is off until you turn it on in Settings. Dial `*#*#66266#*#*` to show it again. If the app is force-stopped while the icon is hidden, reinstall it.
+
+Stock Android cannot remove that notification, skip the screen-capture consent, or make the process unkillable. Those need Device Owner, MDM, or root. MediaProjection does not survive reboot, so capture needs that grant again. The host process still starts on boot and registers with the server.
 
 ## Build
 

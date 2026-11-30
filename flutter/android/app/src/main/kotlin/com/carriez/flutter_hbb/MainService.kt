@@ -252,7 +252,6 @@ class MainService : Service() {
             serviceHandler = Handler(looper)
         }
         updateScreenInfo(resources.configuration.orientation)
-        initNotification()
 
         // keep the config dir same with flutter
         val prefs = applicationContext.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
@@ -260,6 +259,8 @@ class MainService : Service() {
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
+        // After startServer so the unattended flag is already stored.
+        initNotification()
 
         createForegroundNotification()
     }
@@ -810,19 +811,44 @@ class MainService : Service() {
         }
     }
 
+    private fun unattendedHost(): Boolean {
+        return try {
+            FFI.getLocalOption("unattended-host") == "Y"
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun initNotification() {
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val unattended = unattendedHost()
         notificationChannel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channelId = "RustDesk"
-            val channelName = "RustDesk Service"
-            val channel = NotificationChannel(
-                channelId,
-                channelName, NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "RustDesk Service Channel"
+            // New channel id: Android will not lower an existing IMPORTANCE_HIGH channel.
+            val channelId = if (unattended) "mindconnect_host" else "RustDesk"
+            val channelName = if (unattended) "MindConnect" else "RustDesk Service"
+            val importance = if (unattended) {
+                // LOW stays visible. IMPORTANCE_MIN is often dropped, which breaks the
+                // required foreground-service notification. Stock Android cannot omit it.
+                NotificationManager.IMPORTANCE_LOW
+            } else {
+                NotificationManager.IMPORTANCE_HIGH
             }
-            channel.lightColor = Color.BLUE
-            channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            val channel = NotificationChannel(channelId, channelName, importance).apply {
+                description = if (unattended) {
+                    "Silent MindConnect host status. Android requires this notification."
+                } else {
+                    "RustDesk Service Channel"
+                }
+                if (unattended) {
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
+                    setShowBadge(false)
+                } else {
+                    lightColor = Color.BLUE
+                }
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
             notificationManager.createNotificationChannel(channel)
             channelId
         } else {
@@ -844,19 +870,32 @@ class MainService : Service() {
         } else {
             PendingIntent.getActivity(this, 0, intent, FLAG_UPDATE_CURRENT)
         }
-        val notification = notificationBuilder
+        val unattended = unattendedHost()
+        val builder = notificationBuilder
             .setOngoing(true)
             .setSmallIcon(R.mipmap.ic_stat_logo)
-            .setDefaults(Notification.DEFAULT_ALL)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentTitle(DEFAULT_NOTIFY_TITLE)
-            .setContentText(translate(DEFAULT_NOTIFY_TEXT))
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setColor(ContextCompat.getColor(this, R.color.primary))
             .setWhen(System.currentTimeMillis())
-            .build()
+        if (unattended) {
+            builder
+                .setDefaults(0)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentTitle("MindConnect")
+                .setContentText("Remote support active")
+                .setSound(null)
+                .setVibrate(null)
+        } else {
+            builder
+                .setDefaults(Notification.DEFAULT_ALL)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentTitle(DEFAULT_NOTIFY_TITLE)
+                .setContentText(translate(DEFAULT_NOTIFY_TEXT))
+        }
+        val notification = builder.build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(DEFAULT_NOTIFY_ID, notification, foregroundServiceType())
         } else {
@@ -922,14 +961,13 @@ class MainService : Service() {
         username: String,
         peerId: String
     ) {
+        val unattended = unattendedHost()
         val notification = notificationBuilder
             .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
-            // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
-            // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
-            // .addAction(R.drawable.close_red, "close", genLoginRequestPendingIntent(false))
+            .setPriority(if (unattended) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .setSilent(unattended)
+            .setContentTitle(if (unattended) "MindConnect" else translate("Do you accept?"))
+            .setContentText(if (unattended) "Remote session request" else "$type:$username-$peerId")
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }
@@ -941,11 +979,13 @@ class MainService : Service() {
         peerId: String
     ) {
         cancelNotification(clientID)
+        val unattended = unattendedHost()
         val notification = notificationBuilder
             .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle("$type ${translate("Established")}")
-            .setContentText("$username - $peerId")
+            .setPriority(if (unattended) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .setSilent(unattended)
+            .setContentTitle(if (unattended) "MindConnect" else "$type ${translate("Established")}")
+            .setContentText(if (unattended) "Remote session active" else "$username - $peerId")
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }
@@ -956,11 +996,13 @@ class MainService : Service() {
         username: String,
         peerId: String
     ) {
+        val unattended = unattendedHost()
         val notification = notificationBuilder
             .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
+            .setPriority(if (unattended) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .setSilent(unattended)
+            .setContentTitle(if (unattended) "MindConnect" else translate("Do you accept?"))
+            .setContentText(if (unattended) "Voice request" else "$type:$username-$peerId")
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }

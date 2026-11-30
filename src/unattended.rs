@@ -3,7 +3,10 @@
 //! The password is never stored in the repository. Install-time and build-time
 //! values override a generated password, which is written to a local file.
 
-use hbb_common::{config::Config, log};
+use hbb_common::{
+    config::{Config, LocalConfig},
+    log,
+};
 use std::path::PathBuf;
 
 pub const PASSWORD_ENV: &str = "MINDCONNECT_PERMANENT_PASSWORD";
@@ -73,6 +76,15 @@ fn set_access_options() {
         "use-permanent-password".into(),
     );
     Config::set_option(OPTION_UNATTENDED_HOST.into(), "Y".into());
+    // Local option is what the Android UI and notification code read.
+    // The floating bubble stays off unless the admin turns it back on.
+    #[cfg(target_os = "android")]
+    {
+        LocalConfig::set_option("unattended-host".to_owned(), "Y".to_owned());
+        if LocalConfig::get_option("disable-floating-window").is_empty() {
+            LocalConfig::set_option("disable-floating-window".to_owned(), "Y".to_owned());
+        }
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         crate::ipc::set_option("approve-mode", "password");
