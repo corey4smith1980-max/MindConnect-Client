@@ -91,6 +91,11 @@ jobs:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
+    env:
+      # Compiled into the client when the Actions secret is set. An empty secret
+      # makes the installer generate a password and write it under ProgramData.
+      # The value is never printed and is not stored in the repository.
+      MINDCONNECT_PERMANENT_PASSWORD: ${{ secrets.MINDCONNECT_PERMANENT_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -368,6 +373,23 @@ jobs:
           Copy-Item ../../SignOutput/betterdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi ../../SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           sha256sum ../../SignOutput/betterdesk-*.msi
 
+      - name: Pack one-click installer
+        # OneClick.exe is the stub built with the MSI solution. pack_oneclick.py appends
+        # the MSI. Double-click elevates once and installs with no UI and no shell.
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          python res/msi/OneClick/pack_oneclick.py --self-test
+          $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
+          $stubItem = Get-ChildItem -Path ./res/msi -Recurse -Filter OneClick.exe | Where-Object { $_.FullName -match "[\\/]$msiPlatform[\\/]Release[\\/]OneClick.exe$" } | Select-Object -First 1
+          if (-not $stubItem) { throw "OneClick.exe was not produced for $msiPlatform" }
+          $stub = $stubItem.FullName
+          Write-Host "OneClick stub: $stub"
+          $msi = "./SignOutput/betterdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi"
+          $out = "./SignOutput/betterdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-oneclick.exe"
+          if (-not (Test-Path $msi)) { throw "MSI was not produced at $msi" }
+          python res/msi/OneClick/pack_oneclick.py --stub $stub --msi $msi --output $out
+          Get-FileHash $out -Algorithm SHA256 | Format-List
+
       - name: Build pre-built MSI template
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
         # tree is reset around this second variant; and it locates the app as
@@ -436,6 +458,13 @@ jobs:
           path: |
             ./SignOutput/betterdesk-*.msi
             ./SignOutput/betterdesk-*.exe
+
+      - name: Upload one-click unattended installer
+        if: env.UPLOAD_ARTIFACT == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: betterdesk-oneclick-${{ matrix.job.arch }}
+          path: ./SignOutput/betterdesk-*-oneclick.exe
 
       # GitHub Release is published only by betterdesk-desktop-release.yml.
 

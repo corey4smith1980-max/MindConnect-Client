@@ -7,6 +7,8 @@ Project("{B7DD6F7E-DEF8-4E67-B5B7-07EF123DB6F0}") = "Package", "Package\Package.
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CustomActions", "CustomActions\CustomActions.vcxproj", "{6B3647E0-B4A3-46AE-8757-A22EE51C1DAC}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OneClick", "OneClick\OneClick.vcxproj", "{C4E8A1D2-6B37-4F0A-9E5C-1A2B3C4D5E6F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Release|x64 = Release|x64
@@ -21,6 +23,10 @@ Global
 		{6B3647E0-B4A3-46AE-8757-A22EE51C1DAC}.Release|x64.Build.0 = Release|x64
 		{6B3647E0-B4A3-46AE-8757-A22EE51C1DAC}.Release|ARM64.ActiveCfg = Release|ARM64
 		{6B3647E0-B4A3-46AE-8757-A22EE51C1DAC}.Release|ARM64.Build.0 = Release|ARM64
+		{C4E8A1D2-6B37-4F0A-9E5C-1A2B3C4D5E6F}.Release|x64.ActiveCfg = Release|x64
+		{C4E8A1D2-6B37-4F0A-9E5C-1A2B3C4D5E6F}.Release|x64.Build.0 = Release|x64
+		{C4E8A1D2-6B37-4F0A-9E5C-1A2B3C4D5E6F}.Release|ARM64.ActiveCfg = Release|ARM64
+		{C4E8A1D2-6B37-4F0A-9E5C-1A2B3C4D5E6F}.Release|ARM64.Build.0 = Release|ARM64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

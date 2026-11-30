@@ -90,18 +90,22 @@ The values are applied as RustDesk `override-settings`, with `hide-server-settin
 
 The same client can be installed as a headless host for machines you administer. It keeps the baked-in server from [Built-in server](#built-in-server). Incoming sessions use a permanent password and do not ask anyone to click Accept (`approve-mode=password`, `verification-method=use-permanent-password`).
 
-The password is not stored in this repository. Set it at install time, or as the `MINDCONNECT_PERMANENT_PASSWORD` secret when building the Android host APK. If neither is set, the installer generates a password and writes it to a local file.
+The password is not stored in this repository. Set the `MINDCONNECT_PERMANENT_PASSWORD` Actions secret to bake it into the Windows client and the Android host APK. If it is unset, the installer generates a password and writes it to a local file.
 
 ### Windows
 
-Silent install installs the Windows service (`start= auto`, restart on failure) and does not open a window or the tray. The service registers with the baked-in server on its own.
+Download `betterdesk-1.5.0-x86_64-oneclick.exe` from the `betterdesk-oneclick-x86_64` artifact and double-click it. Windows asks for administrator approval once. Setup then installs the host, registers the auto-start service (`start= auto`, restart on failure), applies the baked server, sets password-only approval, and starts the service. It does not open a command prompt, a setup wizard, or the tray.
+
+The plaintext password is written to `C:\ProgramData\BetterDesk\unattended-password.txt` (Administrators only). It is not shown on screen. An install log, if setup fails, is `C:\ProgramData\BetterDesk\oneclick-install.log`.
+
+The same MSI can still be installed from an elevated command prompt:
 
 ```bat
-betterdesk-1.5.0-x86_64.exe --silent-install password=YourSecret
 msiexec /i betterdesk-1.5.0-x86_64.msi /qn PERMANENTPASSWORD=YourSecret
+betterdesk-1.5.0-x86_64.exe --silent-install password=YourSecret
 ```
 
-Omit `password=` or `PERMANENTPASSWORD` to generate one. The plaintext is written to `C:\ProgramData\BetterDesk\unattended-password.txt` (Administrators). The password is not printed. Run the installer from an elevated command prompt. `PERMANENTPASSWORD` is a secure MSI property, so `msiexec` does not put it in the install log.
+Omit `password=` or `PERMANENTPASSWORD` to use the baked secret, or to generate one when that secret is unset. `PERMANENTPASSWORD` is a secure MSI property, so `msiexec` does not put it in the install log. An unsigned download can show a SmartScreen prompt before the administrator prompt.
 
 After that, a controller connects with the device ID and this password. No one has to approve the session. The service can register before anyone logs on. Input on the Windows secure desktop can still be limited by Windows itself.
 
@@ -122,11 +126,11 @@ git submodule update --init --recursive
 # optional: export MINDCONNECT_ID_SERVER=... MINDCONNECT_RELAY_SERVER=... MINDCONNECT_API_SERVER=... MINDCONNECT_KEY=...
 ```
 
-CI workflow [`.github/workflows/mindconnect-client-build.yml`](.github/workflows/mindconnect-client-build.yml) runs on pull requests and **workflow_dispatch**. A pull request builds the unattended Windows x64 installer and the Android host APK (`scope: unattended`). Dispatch `rest` or `all` for Linux, macOS, and the other Android ABIs. It calls [`.github/workflows/flutter-build.yml`](.github/workflows/flutter-build.yml). A push to `master` (and `desktop/*` tags) also builds through [`.github/workflows/betterdesk-desktop-release.yml`](.github/workflows/betterdesk-desktop-release.yml) and publishes a GitHub Release. Optional secret `MINDCONNECT_PERMANENT_PASSWORD` is compiled into the unattended Android APK only; leave it unset to generate a password on the device.
+CI workflow [`.github/workflows/mindconnect-client-build.yml`](.github/workflows/mindconnect-client-build.yml) runs on pull requests and **workflow_dispatch**. A pull request builds the unattended Windows x64 installer and the Android host APK (`scope: unattended`). Dispatch `rest` or `all` for Linux, macOS, and the other Android ABIs. It calls [`.github/workflows/flutter-build.yml`](.github/workflows/flutter-build.yml). A push to `master` (and `desktop/*` tags) also builds through [`.github/workflows/betterdesk-desktop-release.yml`](.github/workflows/betterdesk-desktop-release.yml) and publishes a GitHub Release. Optional secret `MINDCONNECT_PERMANENT_PASSWORD` is compiled into the Windows client and the unattended Android APK; leave it unset to generate a password at install.
 
 | Platform | CI artifact | Install |
 |---|---|---|
-| Windows x86_64 and ARM64 | portable EXE and MSI | Run the EXE or install the MSI |
+| Windows x86_64 and ARM64 | `betterdesk-oneclick-*` (double-click), plus portable EXE and MSI | Double-click the one-click EXE |
 | Linux x86_64 and ARM64 | `.deb` and `.rpm` | Install the package |
 | macOS x86_64 and ARM64 | `.dmg` | Open the DMG |
 | Android arm64, armv7, x86_64 | `mindconnect-*-android-*.apk` | Sideload the APK |

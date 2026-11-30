@@ -37,6 +37,10 @@ def _link(label: str, repo: str, tag: str, name: str | None) -> str:
 
 def _classify_desktop(name: str) -> tuple[str, str, str] | None:
     """Return (platform, arch, kind) for full desktop assets."""
+    # betterdesk-1.5.0-x86_64-oneclick.exe
+    m = re.match(r"^betterdesk-[^-]+-(x86_64|aarch64)-oneclick\.exe$", name)
+    if m:
+        return "windows", m.group(1), "oneclick"
     # betterdesk-1.5.0-x86_64.exe / .msi
     m = re.match(r"^betterdesk-[^-]+-(x86_64|aarch64)\.(exe|msi)$", name)
     if m:
@@ -105,7 +109,7 @@ def index_assets(asset_dir: Path, product: str) -> dict[tuple[str, str, str], st
 def _cell(assets: dict[tuple[str, str, str], str], platform: str, arch: str, repo: str, tag: str) -> str:
     parts: list[str] = []
     if platform == "windows":
-        for kind, label in (("exe", "EXE"), ("msi", "MSI"), ("portable", "Portable")):
+        for kind, label in (("oneclick", "One-click"), ("exe", "EXE"), ("msi", "MSI"), ("portable", "Portable")):
             name = assets.get((platform, arch, kind))
             if not name:
                 continue
