@@ -368,6 +368,17 @@ class MainActivity : FlutterActivity() {
                     rdClipboardManager?.syncClipboard(true)
                     result.success(true)
                 }
+                "set_launcher_icon_hidden" -> {
+                    if (call.arguments is Boolean) {
+                        LauncherVisibility.setHidden(activity, call.arguments as Boolean)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "is_launcher_icon_hidden" -> {
+                    result.success(LauncherVisibility.isHidden(activity))
+                }
                 GET_START_ON_BOOT_OPT -> {
                     val prefs = getSharedPreferences(KEY_SHARED_PREFERENCES, MODE_PRIVATE)
                     result.success(prefs.getBoolean(KEY_START_ON_BOOT_OPT, false))
@@ -998,6 +1009,7 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         super.onStop()
         val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
+            || FFI.getLocalOption("unattended-host") == "Y" && FFI.getLocalOption("disable-floating-window") != "N"
         if (!disableFloatingWindow && MainService.isReady) {
             startService(Intent(this, FloatingWindowService::class.java))
         }

@@ -74,6 +74,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _checkUpdateOnStartup = false;
   var _showTerminalExtraKeys = false;
   var _floatingWindowDisabled = false;
+  var _hideLauncherIcon = false;
+  final _unattendedHost =
+      bind.mainGetLocalOption(key: 'unattended-host') == 'Y';
   var _keepScreenOn = KeepScreenOn.duringControlled; // relay on floating window
   var _enableAbr = false;
   var _denyLANDiscovery = false;
@@ -176,6 +179,14 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         if (!await canStartOnBoot()) {
           enableStartOnBoot = false;
           gFFI.invokeMethod(AndroidChannel.kSetStartOnBootOpt, false);
+        }
+      }
+
+      if (isAndroid && _unattendedHost) {
+        final hidden = await gFFI.invokeMethod('is_launcher_icon_hidden');
+        if (hidden == true && !_hideLauncherIcon) {
+          update = true;
+          _hideLauncherIcon = true;
         }
       }
 
@@ -684,6 +695,45 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         onToggle: bind.mainIsOptionFixed(key: kOptionDisableFloatingWindow)
             ? null
             : onFloatingWindowChanged));
+
+    if (_unattendedHost) {
+      enhancementsTiles.add(SettingsTile.switchTile(
+        initialValue: _hideLauncherIcon,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Hide app icon'),
+          Text(
+            'Off by default. Dial *#*#66266#*#* to show the icon again. If the app is force-stopped while the icon is hidden, reinstall it.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ]),
+        onToggle: (hide) async {
+          if (hide) {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Hide the app icon?'),
+                content: const Text(
+                  'The icon leaves the app drawer after setup. Dial *#*#66266#*#* to bring it back. Force-stop while the icon is hidden disables that dial code until the app is opened, so the recovery is to reinstall MindConnect.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Hide icon'),
+                  ),
+                ],
+              ),
+            );
+            if (ok != true) return;
+          }
+          await gFFI.invokeMethod('set_launcher_icon_hidden', hide);
+          setState(() => _hideLauncherIcon = hide);
+        },
+      ));
+    }
 
     enhancementsTiles.add(_getPopupDialogRadioEntry(
       title: 'Keep screen on',

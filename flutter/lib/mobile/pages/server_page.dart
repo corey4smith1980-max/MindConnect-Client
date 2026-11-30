@@ -14,6 +14,7 @@ import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import 'home_page.dart';
+import 'unattended_setup_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
   @override
@@ -189,6 +190,31 @@ class _ServerPageState extends State<ServerPage> {
       await gFFI.serverModel.fetchID();
     });
     gFFI.serverModel.checkAndroidPermission();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _prepareUnattendedHost();
+    });
+  }
+
+  Future<void> _prepareUnattendedHost() async {
+    if (!isAndroid || !mounted) {
+      return;
+    }
+    final unattended = bind.mainGetLocalOption(key: 'unattended-host') == 'Y' ||
+        bind.mainGetOptionSync(key: 'unattended-host') == 'Y';
+    if (!unattended) {
+      return;
+    }
+    if (bind.mainGetLocalOption(key: kUnattendedSetupDone) != 'Y') {
+      await Navigator.of(context).push(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => const UnattendedSetupPage(),
+      ));
+      return;
+    }
+    await gFFI.invokeMethod(AndroidChannel.kSetStartOnBootOpt, true);
+    if (!gFFI.serverModel.isStart) {
+      await gFFI.serverModel.startService();
+    }
   }
 
   @override
