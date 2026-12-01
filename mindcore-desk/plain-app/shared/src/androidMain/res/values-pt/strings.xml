@@ -1,1 +1,5 @@
-$file:/tmp/m/mindcore-desk/plain-app/shared/src/androidMain/res/values-pt/strings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">Controle remoto do MindCore-Desk</string>
+    <string name="accessibility_service_description">O MindCore-Desk usa este serviço de acessibilidade para permitir o controle remoto durante o espelhamento de tela. Ele injeta eventos de toque (toque, deslizar, rolar) e ações de navegação (Voltar, Início, Recentes) enviados pela interface web.</string>
+</resources>

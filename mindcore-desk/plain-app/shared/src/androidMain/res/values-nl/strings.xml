@@ -1,1 +1,5 @@
-$file:/tmp/m/mindcore-desk/plain-app/shared/src/androidMain/res/values-nl/strings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">MindCore-Desk Afstandsbediening</string>
+    <string name="accessibility_service_description">MindCore-Desk gebruikt deze toegankelijkheidsservice om afstandsbediening tijdens schermspiegeling mogelijk te maken. Het injecteert aanraakgebeurtenissen (tikken, vegen, scrollen) en navigatieacties (Terug, Start, Recent) die vanuit de webinterface worden verzonden.</string>
+</resources>

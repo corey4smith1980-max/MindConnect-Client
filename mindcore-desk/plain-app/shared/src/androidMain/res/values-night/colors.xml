@@ -1,1 +1,7 @@
-$file:/tmp/m/mindcore-desk/plain-app/shared/src/androidMain/res/values-night/colors.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="canvas">#212529</color>
+    <color name="primary">#FEFEFE</color>
+    <color name="launcher_background">#0B0D1A</color>
+    <color name="scrollbar_primary">#0A84FF</color>
+</resources>

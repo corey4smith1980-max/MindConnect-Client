@@ -1,1 +1,5 @@
-$file:/tmp/m/mindcore-desk/plain-app/shared/src/androidMain/res/values-tr/strings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">MindCore-Desk Uzaktan Kontrol</string>
+    <string name="accessibility_service_description">MindCore-Desk, ekran yansıtma sırasında uzaktan kontrolü etkinleştirmek için bu erişilebilirlik hizmetini kullanır. Web arayüzünden gönderilen dokunma olaylarını (dokunma, kaydırma, kaydırarak gezinme) ve gezinme eylemlerini (Geri, Ana ekran, Son kullanılanlar) enjekte eder.</string>
+</resources>

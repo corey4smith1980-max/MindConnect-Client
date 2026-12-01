@@ -1,1 +1,7 @@
-$file:/tmp/m/mindcore-desk/plain-app/shared/src/androidMain/res/values/strings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings referenced from AndroidManifest.xml — must remain as Android resources -->
+<resources>
+    <string name="app_name" translatable="false">MindCore-Desk</string>
+    <string name="accessibility_service_label">MindCore-Desk Remote Control</string>
+    <string name="accessibility_service_description">MindCore-Desk uses this accessibility service to enable remote control during screen mirroring. It injects touch events (tap, swipe, scroll) and navigation actions (Back, Home, Recents) sent from the web interface.</string>
+</resources>
