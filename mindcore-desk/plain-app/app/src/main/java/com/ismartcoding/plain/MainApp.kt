@@ -1,7 +1,14 @@
 package com.ismartcoding.plain
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import com.ismartcoding.plain.permissions.ControlHubPermissionActivity
+import com.ismartcoding.plain.permissions.ControlHubPermissionGate
 import com.ismartcoding.plain.agent.BetterDeskAgentConfig
 import com.ismartcoding.plain.agent.BetterDeskAgentService
 import com.ismartcoding.plain.platform.media.clearImageMemoryCache
@@ -27,6 +34,27 @@ class MainApp : Application() {
             lanOptionEnabled = BuildConfig.BETTERDESK_LAN_OPTION,
         )
         BetterDeskAgentService.start(this)
+        val reminderHandler = Handler(Looper.getMainLooper())
+        reminderHandler.postDelayed(object : Runnable {
+            override fun run() {
+                ControlHubPermissionGate.maybeRemind(this@MainApp)
+                reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_INTERVAL_MS)
+            }
+        }, ControlHubPermissionGate.REMINDER_INTERVAL_MS)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity is ControlHubPermissionActivity) return
+                if (ControlHubPermissionGate.shouldBlockDashboard(activity)) {
+                    activity.startActivity(Intent(activity, ControlHubPermissionActivity::class.java))
+                }
+            }
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
     }
 
     override fun onTrimMemory(level: Int) {
