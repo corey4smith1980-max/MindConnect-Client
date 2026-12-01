@@ -8,7 +8,6 @@ import com.ismartcoding.plain.lib.logcat.LogCat
 import com.ismartcoding.plain.models.UpdateInfo
 import com.ismartcoding.plain.platform.system.PackageInstallSession
 import com.ismartcoding.plain.preferences.PrefKeys
-import com.ismartcoding.plain.ui.app.MainViewModel
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -200,15 +199,8 @@ internal actual object MindCoreUpdatePlatform {
             PackageInstallSession.write(listOf(file))
         } catch (e: Exception) {
             LogCat.w("$TAG: PackageInstaller session failed (${e.message}); falling back to ACTION_VIEW")
-            try {
-                if (MainViewModel::installAppUpdate.isInitialized) {
-                    MainViewModel.installAppUpdate(file.absolutePath)
-                } else {
-                    PackageHelper.install(appContext, file)
-                }
-            } catch (e2: Exception) {
-                LogCat.e("$TAG: install fallback failed: ${e2.message}")
-            }
+            runCatching { PackageHelper.install(appContext, file) }
+                .onFailure { e2 -> LogCat.e("$TAG: install fallback failed: ${e2.message}") }
         }
     }
 }
