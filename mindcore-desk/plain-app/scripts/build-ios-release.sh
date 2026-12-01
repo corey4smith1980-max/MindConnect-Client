@@ -1,0 +1,1 @@
+$file:/tmp/m/mindcore-desk/plain-app/scripts/build-ios-release.sh

@@ -1,0 +1,1 @@
+$file:/tmp/m/mindcore-desk/plain-app/app/src/main/java/com/ismartcoding/plain/BetterDeskBootReceiver.kt
