@@ -1,0 +1,176 @@
+name: Build MindCore-Desk Android Agent APK
+
+# Builds the branded MindCore-Desk Android agent (Plain App based).
+# Source = pinned upstream MEscrowDesk-Suite/MindConnect-Desk/plain-app (+ plain-web)
+# with the MindCore-Desk overlay in mindcore-desk/ applied on top:
+#   * mindcore-desk/<project>/**          -> copied over the upstream tree
+#   * mindcore-desk/<project>/**/*.b64     -> base64-decoded binary files (icons)
+#   * mindcore-desk/<project>.deleted.txt  -> upstream files removed by the rebrand
+
+on:
+  push:
+    branches: [mindcore-android]
+    paths:
+      - 'mindcore-desk/**'
+      - '.github/workflows/build-mindcore-android-apk.yml'
+  workflow_dispatch:
+    inputs:
+      id_server:
+        description: "ID / relay server host"
+        required: true
+        default: "104.207.90.103"
+      api_url:
+        description: "MindCore-Desk API URL"
+        required: true
+        default: "http://104.207.90.103:21121"
+      cdap_ws_url:
+        description: "CDAP WebSocket URL"
+        required: true
+        default: "wss://mindcore.network/cdap"
+      id_port:
+        description: "ID port"
+        required: true
+        default: "21116"
+      relay_port:
+        description: "Relay port"
+        required: true
+        default: "21117"
+      server_key:
+        description: "Server Ed25519 public key (base64)"
+        required: true
+        default: "ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo="
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_REPO: nexus5novain-prog/MEscrowDesk-Suite
+  UPSTREAM_SHA: 5985675cea81a0b8cc4982898627c7644caed0e2
+
+jobs:
+  build-apk:
+    name: Build MindCore-Desk APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: Checkout overlay
+        uses: actions/checkout@v4
+        with:
+          path: overlay
+          sparse-checkout: |
+            mindcore-desk
+          persist-credentials: false
+
+      - name: Checkout upstream (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ env.UPSTREAM_SHA }}
+          path: upstream
+          sparse-checkout: |
+            MindConnect-Desk/plain-app
+            MindConnect-Desk/plain-web
+          persist-credentials: false
+
+      - name: Assemble branded sources
+        run: |
+          set -euo pipefail
+          for p in plain-app plain-web; do
+            cp -a "upstream/MindConnect-Desk/$p" "$p"
+            if [ -f "overlay/mindcore-desk/$p.deleted.txt" ]; then
+              while IFS= read -r f; do
+                [ -n "$f" ] && rm -fv "$p/$f"
+              done < "overlay/mindcore-desk/$p.deleted.txt"
+            fi
+            cp -a "overlay/mindcore-desk/$p/." "$p/"
+            find "$p" -name '*.b64' -print0 | while IFS= read -r -d '' b; do
+              base64 -d "$b" > "${b%.b64}"
+              rm -f "$b"
+              echo "decoded ${b%.b64}"
+            done
+          done
+          rm -rf upstream overlay
+          grep -n "^BETTERDESK_" plain-app/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Rust toolchain (per plain-app/rust-toolchain.toml)
+        working-directory: plain-app
+        run: |
+          CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$CH" --profile minimal --target aarch64-linux-android
+          rustup show
+
+      - name: Build branded plain-web bundle (best effort)
+        id: web
+        continue-on-error: true
+        working-directory: plain-web
+        run: |
+          corepack enable
+          yarn install --immutable || yarn install
+          yarn build
+          test -f dist/index.html
+
+      - name: Configure Android SDK, NDK, debug keystore
+        working-directory: plain-app
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "ndk;27.2.12479018" >/dev/null
+          NDK_DIR="$SDK_DIR/ndk/27.2.12479018"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\nndk.dir=%s\n' "$SDK_DIR" "$NDK_DIR" > local.properties
+          mkdir -p "$HOME/.android"
+          [ -f "$HOME/.android/debug.keystore" ] || keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build MindCore-Desk agent APK (arm64-v8a, debug-signed)
+        working-directory: plain-app
+        env:
+          WEB_OK: ${{ steps.web.outcome }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew scripts/*.py 2>/dev/null || chmod +x ./gradlew
+          ID_SERVER="${{ github.event.inputs.id_server || '104.207.90.103' }}"
+          API_URL="${{ github.event.inputs.api_url || 'http://104.207.90.103:21121' }}"
+          CDAP_WS_URL="${{ github.event.inputs.cdap_ws_url || 'wss://mindcore.network/cdap' }}"
+          ID_PORT="${{ github.event.inputs.id_port || '21116' }}"
+          RELAY_PORT="${{ github.event.inputs.relay_port || '21117' }}"
+          SERVER_KEY="${{ github.event.inputs.server_key || 'ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo=' }}"
+          WEB_ARG=()
+          if [ "$WEB_OK" = "success" ]; then WEB_ARG=(-PplainWebDist=../plain-web/dist); else echo "::warning::plain-web build failed; using the bundled web UI"; fi
+          ./gradlew assembleGithubDebug --no-daemon --max-workers=2 \
+            -PabiFilters=arm64-v8a \
+            -PBETTERDESK_ID_SERVER="$ID_SERVER" \
+            -PBETTERDESK_ID_PORT="$ID_PORT" \
+            -PBETTERDESK_RELAY_SERVER="$ID_SERVER" \
+            -PBETTERDESK_RELAY_PORT="$RELAY_PORT" \
+            -PBETTERDESK_API_URL="$API_URL" \
+            -PBETTERDESK_CDAP_WS_URL="$CDAP_WS_URL" \
+            -PBETTERDESK_SERVER_KEY="$SERVER_KEY" \
+            -PBETTERDESK_FALLBACK_HOST=mindcore.network \
+            -PBETTERDESK_LOCK_SERVER=true \
+            -PBETTERDESK_LAN_OPTION=true \
+            "${WEB_ARG[@]}"
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -n1)
+          cp "$APK" MindCore-Desk-4.0.0-arm64-v8a-debug.apk
+          sha256sum MindCore-Desk-4.0.0-arm64-v8a-debug.apk
+          unzip -l MindCore-Desk-4.0.0-arm64-v8a-debug.apk | grep "lib/arm64-v8a/" || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mindcore-desk-android-agent-apk
+          path: plain-app/MindCore-Desk-4.0.0-arm64-v8a-debug.apk
+          if-no-files-found: error
+          retention-days: 30
