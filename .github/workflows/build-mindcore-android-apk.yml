@@ -100,8 +100,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
       - name: Rust toolchain (per plain-app/rust-toolchain.toml)
         working-directory: plain-app
         run: |
@@ -123,8 +121,10 @@ jobs:
         working-directory: plain-app
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "ndk;27.2.12479018" >/dev/null
+          SDKM=$(ls "$SDK_DIR"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n1)
+          echo "Using $SDKM"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "ndk;27.2.12479018" >/dev/null
           NDK_DIR="$SDK_DIR/ndk/27.2.12479018"
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\nndk.dir=%s\n' "$SDK_DIR" "$NDK_DIR" > local.properties
