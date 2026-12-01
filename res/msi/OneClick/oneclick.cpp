@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <msi.h>
+#include <strsafe.h>
 
 #include <stddef.h>
 
@@ -121,7 +122,7 @@ static bool extract_msi(const wchar_t* self_path, wchar_t* msi_path, DWORD msi_p
         fail(L"MindConnect setup could not find a temporary folder.");
         return false;
     }
-    if (swprintf_s(msi_path, msi_path_chars, L"%sMindConnect-%lu.msi", temp_dir, GetCurrentProcessId()) < 0) {
+    if (FAILED(StringCchPrintfW(msi_path, msi_path_chars, L"%sMindConnect-%lu.msi", temp_dir, GetCurrentProcessId()))) {
         CloseHandle(self);
         fail(L"MindConnect setup could not name its temporary file.");
         return false;
@@ -178,11 +179,11 @@ static void install_log_path(wchar_t* path, DWORD path_chars) {
     if (n == 0 || n >= MAX_PATH) {
         lstrcpynW(program_data, L"C:\\ProgramData", MAX_PATH);
     }
-    if (swprintf_s(path, path_chars, L"%s\\BetterDesk", program_data) < 0) {
+    if (FAILED(StringCchPrintfW(path, path_chars, L"%s\\BetterDesk", program_data))) {
         lstrcpynW(path, L"C:\\ProgramData\\BetterDesk", path_chars);
     }
     CreateDirectoryW(path, NULL);
-    if (swprintf_s(path, path_chars, L"%s\\BetterDesk\\oneclick-install.log", program_data) < 0) {
+    if (FAILED(StringCchPrintfW(path, path_chars, L"%s\\BetterDesk\\oneclick-install.log", program_data))) {
         lstrcpynW(path, L"C:\\ProgramData\\BetterDesk\\oneclick-install.log", path_chars);
     }
 }
@@ -232,12 +233,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     if (!install_succeeded(result)) {
         wchar_t message[512];
-        if (swprintf_s(
+        if (FAILED(StringCchPrintfW(
                 message,
                 512,
-                L"MindConnect setup failed (%u).\nDetails were saved to:\n%ls",
+                L"MindConnect setup failed (%u).\nDetails were saved to:\n%s",
                 result,
-                log_path) < 0) {
+                log_path))) {
             lstrcpynW(message, L"MindConnect setup failed.", 512);
         }
         fail(message);
