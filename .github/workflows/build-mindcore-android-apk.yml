@@ -41,7 +41,7 @@ on:
         default: "ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo="
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   UPSTREAM_REPO: nexus5novain-prog/MEscrowDesk-Suite
@@ -162,15 +162,86 @@ jobs:
             -PBETTERDESK_LOCK_SERVER=true \
             -PBETTERDESK_LAN_OPTION=true \
             "${WEB_ARG[@]}"
+          VERSION_NAME=$(python3 -c "import re,pathlib; t=pathlib.Path('app/build.gradle.kts').read_text(); print(re.search(r'versionName\s*=\s*\"([^\"]+)\"', t).group(1))")
+          VERSION_CODE=$(python3 -c "import re,pathlib; t=pathlib.Path('app/build.gradle.kts').read_text(); print(re.search(r'val vCode\s*=\s*(\d+)', t).group(1))")
+          ARM64_CODE=$((VERSION_CODE - 1))
+          OUT="MindCore-Desk-${VERSION_NAME}-arm64-v8a-debug.apk"
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -n1)
-          cp "$APK" MindCore-Desk-4.0.0-arm64-v8a-debug.apk
-          sha256sum MindCore-Desk-4.0.0-arm64-v8a-debug.apk
-          unzip -l MindCore-Desk-4.0.0-arm64-v8a-debug.apk | grep "lib/arm64-v8a/" || true
+          cp "$APK" "$OUT"
+          SUM=$(sha256sum "$OUT" | awk '{print $1}')
+          SIZE=$(stat -c%s "$OUT")
+          echo "APK=$OUT SHA256=$SUM versionCode=$ARM64_CODE versionName=$VERSION_NAME size=$SIZE"
+          sha256sum "$OUT"
+          unzip -l "$OUT" | grep "lib/arm64-v8a/" || true
+          export OUT ARM64_CODE VERSION_NAME SUM SIZE
+          python3 - <<'PY'
+import json, os, datetime
+name = os.environ["OUT"]
+manifest = {
+    "versionCode": int(os.environ["ARM64_CODE"]),
+    "versionName": os.environ["VERSION_NAME"],
+    "apkUrl": "https://mindcore.network/downloads/" + name,
+    "sha256": os.environ["SUM"],
+    "changelog": "MindCore-Desk {v}: remote screen sessions now prompt for capture permission instead of closing immediately; in-app update from https://mindcore.network/downloads/latest.json; donation wallet addresses included.".format(v=os.environ["VERSION_NAME"]),
+    "size": int(os.environ["SIZE"]),
+    "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "filename": name,
+}
+open("latest.json", "w").write(json.dumps(manifest, indent=2) + "\n")
+print(open("latest.json").read())
+PY
+          echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
+          echo "APK_VERSION=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "APK_VERSION_CODE=$ARM64_CODE" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$SUM" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: mindcore-desk-android-agent-apk
-          path: plain-app/MindCore-Desk-4.0.0-arm64-v8a-debug.apk
+          path: |
+            plain-app/MindCore-Desk-*-arm64-v8a-debug.apk
+            plain-app/latest.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release (triggers portal auto-sync)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mindcore-desk-v${{ env.APK_VERSION }}-r${{ github.run_number }}
+          name: MindCore-Desk Android ${{ env.APK_VERSION }} (run ${{ github.run_number }})
+          body: |
+            MindCore-Desk Android agent ${{ env.APK_VERSION }} (versionCode ${{ env.APK_VERSION_CODE }}).
+            SHA-256: ${{ env.APK_SHA256 }}
+            Public download: https://mindcore.network/downloads/${{ env.APK_NAME }}
+            Manifest: https://mindcore.network/downloads/latest.json
+          files: |
+            plain-app/MindCore-Desk-${{ env.APK_VERSION }}-arm64-v8a-debug.apk
+            plain-app/latest.json
+          fail_on_unmatched_files: true
+          make_latest: true
+          generate_release_notes: false
+
+      - name: Notify MindCore portal (optional publish token)
+        continue-on-error: true
+        env:
+          MINDCORE_PUBLISH_TOKEN: ${{ secrets.MINDCORE_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MINDCORE_PUBLISH_TOKEN:-}" ]; then
+            echo "No MINDCORE_PUBLISH_TOKEN secret; portal will pick up the GitHub Release via auto-sync."
+            exit 0
+          fi
+          curl -fsS -X POST "https://mindcore.network/api/agent-updates/publish" \
+            -H "Content-Type: application/json" \
+            -H "X-Publish-Token: $MINDCORE_PUBLISH_TOKEN" \
+            --data-binary @- <<EOF
+          {
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/mindcore-desk-v${{ env.APK_VERSION }}-r${{ github.run_number }}/${{ env.APK_NAME }}",
+            "filename": "${{ env.APK_NAME }}",
+            "versionName": "${{ env.APK_VERSION }}",
+            "versionCode": ${{ env.APK_VERSION_CODE }},
+            "sha256": "${{ env.APK_SHA256 }}",
+            "changelog": "MindCore-Desk ${{ env.APK_VERSION }}"
+          }
+          EOF

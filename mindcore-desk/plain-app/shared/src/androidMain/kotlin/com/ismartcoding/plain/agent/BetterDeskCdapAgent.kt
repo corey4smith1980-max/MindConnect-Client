@@ -29,6 +29,7 @@ import com.ismartcoding.plain.batteryManager
 import com.ismartcoding.plain.clipboardManager
 import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlAction
 import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlInput
+import com.ismartcoding.plain.features.settings.MindCoreUpdatePlatform
 import com.ismartcoding.plain.lib.logcat.LogCat
 import com.ismartcoding.plain.platform.isUPlus
 import com.ismartcoding.plain.services.PlainAccessibilityService
@@ -137,6 +138,17 @@ object BetterDeskCdapAgent {
 
     @Volatile
     private var projectionFromAgentService: Boolean = false
+
+    private data class PendingDesktop(val sessionId: String, val quality: Int, val fps: Int)
+
+    @Volatile
+    private var pendingDesktop: PendingDesktop? = null
+
+    @Volatile
+    private var lastConsentResult: Boolean? = null
+
+    @Volatile
+    private var consentWaitJob: Job? = null
 
     private var captureVirtualDisplay: VirtualDisplay? = null
     private var captureImageReader: ImageReader? = null
@@ -310,6 +322,29 @@ object BetterDeskCdapAgent {
         _uiState.update {
             it.copy(projectionActive = projection != null)
         }
+        if (projection != null) {
+            tryBeginPendingDesktop()
+        }
+    }
+
+    fun onScreenCaptureConsentResult(granted: Boolean) {
+        lastConsentResult = granted
+        if (granted) {
+            tryBeginPendingDesktop()
+        }
+    }
+
+    private fun tryBeginPendingDesktop() {
+        val pending = pendingDesktop ?: return
+        val projection = mediaProjectionRef ?: return
+        val ctx = appContextRef ?: return
+        val ws = activeWebSocket ?: return
+        if (pendingDesktop?.sessionId != pending.sessionId) return
+        pendingDesktop = null
+        consentWaitJob?.cancel()
+        consentWaitJob = null
+        appContextRef?.let { ScreenCaptureConsentActivity.dismissPrompt(it) }
+        beginDesktopSession(ctx, ws, pending)
     }
 
     fun getDeviceId(context: Context): String = loadOrCreateIdentity(context).deviceId
@@ -763,6 +798,15 @@ object BetterDeskCdapAgent {
                 }
                 "ok"
             }
+            widgetId == "app_update" || action == "app_update" || action == "check_update" || action == "install_update" -> {
+                scope.launch {
+                    runCatching {
+                        val status = MindCoreUpdatePlatform.check(false)
+                        if (status == "AVAILABLE") MindCoreUpdatePlatform.startDownload()
+                    }
+                }
+                "ok"
+            }
             else -> "ok"
         }
 
@@ -777,7 +821,49 @@ object BetterDeskCdapAgent {
         if (sessionId.isBlank()) return
         val quality = (payload["quality"]?.jsonPrimitive?.intOrNull ?: 65).coerceIn(20, 95)
         val fps = (payload["fps"]?.jsonPrimitive?.intOrNull ?: 20).coerceIn(5, 30)
+        val request = PendingDesktop(sessionId, quality, fps)
 
+        if (mediaProjectionRef != null) {
+            beginDesktopSession(context, ws, request)
+            return
+        }
+
+        pendingDesktop = request
+        lastConsentResult = null
+        ScreenCaptureConsentActivity.prompt(context)
+        consentWaitJob?.cancel()
+        consentWaitJob = scope.launch {
+            val deadline = System.currentTimeMillis() + 90_000L
+            while (isActive && System.currentTimeMillis() < deadline) {
+                if (mediaProjectionRef != null && pendingDesktop?.sessionId == sessionId) {
+                    tryBeginPendingDesktop()
+                    return@launch
+                }
+                if (lastConsentResult == false) break
+                delay(250L)
+            }
+            if (pendingDesktop?.sessionId == sessionId && mediaProjectionRef == null) {
+                pendingDesktop = null
+                ScreenCaptureConsentActivity.dismissPrompt(context)
+                sendEnvelope(ws, "desktop_consent_denied", buildJsonObject {
+                    put("session_id", sessionId)
+                    put(
+                        "reason",
+                        if (lastConsentResult == false) {
+                            "Screen capture was declined on this Android device."
+                        } else {
+                            "Screen capture permission was not granted in time. Unlock the phone and tap Allow when prompted."
+                        },
+                    )
+                })
+            }
+        }
+    }
+
+    private fun beginDesktopSession(context: Context, ws: WebSocket, request: PendingDesktop) {
+        val sessionId = request.sessionId
+        val quality = request.quality
+        val fps = request.fps
         val projection = mediaProjectionRef
         if (projection == null) {
             sendEnvelope(ws, "desktop_consent_denied", buildJsonObject {

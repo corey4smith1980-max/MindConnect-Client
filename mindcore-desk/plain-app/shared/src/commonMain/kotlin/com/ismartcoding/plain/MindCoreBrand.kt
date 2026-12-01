@@ -20,30 +20,24 @@ object MindCoreBrand {
         val symbol: String,
         val name: String,
         val network: String,
-        /** Leave blank until the owner supplies the address; the UI shows "coming soon". */
         val address: String,
     ) {
         val hasAddress: Boolean get() = address.isNotBlank()
     }
 
-    /** Shown in the UI for every wallet until the owner supplies a real address. */
+    /** Shown in the UI only if a wallet address is still blank. */
     const val ADDRESS_PLACEHOLDER = "Address coming soon"
 
-    /**
-     * "Buy me a coffee" crypto wallets (major coins + stablecoins), each with its network.
-     * TODO(owner/IAM): paste the receiving address for each entry before publishing a release.
-     * No real addresses are baked yet; the UI shows [ADDRESS_PLACEHOLDER].
-     */
     val COFFEE_WALLETS: List<StablecoinWallet> = listOf(
-        StablecoinWallet(symbol = "BTC", name = "Bitcoin", network = "Bitcoin (BTC)", address = ""),
-        StablecoinWallet(symbol = "USDT", name = "Tether USD", network = "Tron (TRC-20)", address = ""),
-        StablecoinWallet(symbol = "USDT", name = "Tether USD", network = "Ethereum (ERC-20)", address = ""),
-        StablecoinWallet(symbol = "ETH", name = "Ether", network = "Ethereum (ERC-20)", address = ""),
-        StablecoinWallet(symbol = "USDC", name = "USD Coin", network = "Ethereum (ERC-20)", address = ""),
-        StablecoinWallet(symbol = "LTC", name = "Litecoin", network = "Litecoin (LTC)", address = ""),
-        StablecoinWallet(symbol = "XMR", name = "Monero", network = "Monero (XMR)", address = ""),
-        StablecoinWallet(symbol = "DAI", name = "Dai", network = "Ethereum (ERC-20)", address = ""),
-        StablecoinWallet(symbol = "FDUSD", name = "First Digital USD", network = "BNB Smart Chain (BEP-20)", address = ""),
-        StablecoinWallet(symbol = "PYUSD", name = "PayPal USD", network = "Ethereum (ERC-20)", address = ""),
+        StablecoinWallet(symbol = "BTC", name = "Bitcoin", network = "Bitcoin (BTC)", address = "bc1qj0rsjcek22nuxrjlm8yajp7lm5rl37235yvzxk"),
+        StablecoinWallet(symbol = "USDT", name = "Tether USD", network = "Tron (TRC-20)", address = "TP5xpj5MQo5NPecyt7Cm9Q6vQAWFCYNrdX"),
+        StablecoinWallet(symbol = "USDT", name = "Tether USD", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
+        StablecoinWallet(symbol = "ETH", name = "Ether", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
+        StablecoinWallet(symbol = "USDC", name = "USD Coin", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
+        StablecoinWallet(symbol = "LTC", name = "Litecoin", network = "Litecoin (LTC)", address = "ltc1qg0e63gvgxxx0yz3n246ap374ad279rauk0wvqp"),
+        StablecoinWallet(symbol = "XMR", name = "Monero", network = "Monero (XMR)", address = "877ivcbNoQaWJQKYvnLHuaWpybvJzV8iJhHpnsCGjeJpZEX6TcxEspRin7S4K3zaFx1Hfm5Y8c8HBSXNRqvoQ7p6218J5K6"),
+        StablecoinWallet(symbol = "DAI", name = "Dai", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
+        StablecoinWallet(symbol = "FDUSD", name = "First Digital USD", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
+        StablecoinWallet(symbol = "PYUSD", name = "PayPal USD", network = "Ethereum (ERC-20)", address = "0x12dD49d2e08C83dfE86E0CB87eE467af9F8245C0"),
     )
 }
