@@ -1,1 +1,12 @@
-$file:/tmp/m/mindcore-desk/plain-app.deleted.txt
+app/src/main/res/drawable/app_icon.xml
+app/src/main/res/drawable/launcher_foreground.xml
+app/src/main/res/drawable/launcher_monochrome.xml
+app/src/main/res/drawable/notification.xml
+app/src/main/res/drawable/splash_foreground.xml
+assets/donate-wechat.jpeg
+shared/src/androidMain/res/drawable/app_icon.xml
+shared/src/androidMain/res/drawable/launcher_foreground.xml
+shared/src/androidMain/res/drawable/launcher_monochrome.xml
+shared/src/androidMain/res/drawable/notification.xml
+shared/src/androidMain/res/drawable/splash_foreground.xml
+shared/src/commonMain/composeResources/drawable/donate_wechat.webp
