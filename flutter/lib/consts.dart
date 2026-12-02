@@ -728,12 +728,12 @@ const kCheckSoftwareUpdateFinish = 'check_software_update_finish';
 const kUpstreamProjectName = 'RustDesk';
 const kUpstreamRepoUrl = 'https://github.com/rustdesk/rustdesk';
 const kBetterDeskClientRepoUrl =
-    'https://github.com/UNITRONIX/BetterDesk-Client';
+    'https://github.com/corey4smith1980-max/MindConnect-Client';
 const kBetterDeskLicenseSpdx = 'AGPL-3.0-only';
 const kBetterDeskLicenseName = 'GNU Affero General Public License v3.0';
 const kBetterDeskClientProduct = 'betterdesk-desktop';
-const kBetterDeskDisplayName = 'BetterDesk Client';
+const kBetterDeskDisplayName = 'MindCore-Desk';
 const kBetterDeskForkAttributionTip =
-    'BetterDesk Client is a fork of the RustDesk client. Corresponding source is available under AGPL-3.0.';
+    'MindCore-Desk is developed by Corey Smith (IAM). It is based on the RustDesk client. Corresponding source is available under AGPL-3.0.';
 const kBetterDeskForkAttributionTipPl =
-    'BetterDesk Client jest forkiem klienta RustDesk. Odpowiedni kod źródłowy jest dostępny na licencji AGPL-3.0.';
+    'MindCore-Desk jest rozwijany przez Corey Smith (IAM) i bazuje na kliencie RustDesk. Odpowiedni kod źródłowy jest dostępny na licencji AGPL-3.0.';

@@ -1,10 +1,10 @@
 Name:       betterdesk
 Version:    1.5.0
 Release:    0
-Summary:    BetterDesk remote desktop client
+Summary:    MindCore-Desk remote desktop client
 License:    GPL-3.0
-URL:        https://github.com/UNITRONIX/BetterDesk-Client
-Vendor:     rustdesk <info@rustdesk.com>
+URL:        https://mindcore.network
+Vendor:     Corey Smith <support@mindcore.network>
 Provides:   rustdesk
 Obsoletes:  rustdesk
 Requires:   gtk3 libxcb1 libXfixes3 alsa-utils libXtst6 libva2 gstreamer-plugins-base gstreamer-plugin-pipewire

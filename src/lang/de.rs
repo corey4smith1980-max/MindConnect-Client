@@ -145,7 +145,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Failed to make direct connection to remote desktop", "Direkte Verbindung zum entfernten Desktop ist fehlgeschlagen"),
         ("Set Password", "Passwort festlegen"),
         ("OS Password", "Betriebssystem-Passwort"),
-        ("install_tip", "Aufgrund von UAC installieren Sie BetterDesk Client im System für zuverlässigen Remote-Zugriff."),
+        ("install_tip", "Aufgrund von UAC installieren Sie MindCore-Desk im System für zuverlässigen Remote-Zugriff."),
         ("Click to upgrade", "Zum Upgraden klicken"),
         ("Configure", "Konfigurieren"),
         ("config_acc", "Um Ihren PC aus der Ferne zu steuern, müssen Sie RustDesk Zugriffsrechte erteilen."),

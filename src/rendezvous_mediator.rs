@@ -248,6 +248,7 @@ impl RendezvousMediator {
                     let timeout = timeout.clone();
                     futs.push(tokio::spawn(async move {
                         if let Err(err) = Self::start(server, host).await {
+                            crate::mindcore_server::note_public_connect_failure();
                             let err = format!("rendezvous mediator error: {err}");
                             // When user reboot, there might be below error, waiting too long
                             // (CONNECT_TIMEOUT 18s) will make user think there is bug
@@ -341,6 +342,7 @@ impl RendezvousMediator {
                 }
                 if (latency - old_latency).abs() > n || old_latency <= 0 {
                     Config::update_latency(&host, latency);
+                    crate::mindcore_server::note_public_connect_success();
                     log::debug!("Latency of {}: {}ms", host, latency as f64 / 1000.);
                     old_latency = latency;
                 }
@@ -526,6 +528,7 @@ impl RendezvousMediator {
                     .map(|x| x.elapsed().as_micros() as i64)
                     .unwrap_or(0);
                 Config::update_latency(&host, latency);
+                crate::mindcore_server::note_public_connect_success();
                 log::debug!("Latency of {}: {}ms", host, latency as f64 / 1000.);
             };
             select! {

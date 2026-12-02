@@ -12,6 +12,7 @@ import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/mindcore_brand.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/branding_model.dart';
@@ -1783,12 +1784,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!hideServer)
-                listTile(
-                  icon: Icons.dns_outlined,
-                  title: 'ID/Relay Server',
-                  onTap: () => showServerSettings(gFFI.dialogManager, setState),
-                ),
+              if (!hideServer) const MindCoreServerSettings(),
               if (!hideProxy && !hideServer) divider,
               if (!hideProxy)
                 listTile(
@@ -2679,7 +2675,7 @@ class _BrandingState extends State<_Branding> {
         _Card(title: 'Branding', children: [
           if (managed)
             Text(
-              translate('Managed by BetterDesk server'),
+              'Managed by the MindCore server',
               style: TextStyle(
                 fontSize: _kContentFontSize,
                 color: Theme.of(context).colorScheme.primary,
@@ -2825,14 +2821,38 @@ class _AboutState extends State<_About> {
                   ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString(kBetterDeskClientRepoUrl);
+                    launchUrlString(kMindCoreWebsite);
                   },
                   child: Text(
-                    translate('Website'),
+                    '${translate('Website')}: $kMindCoreWebsite',
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
+              InkWell(
+                  onTap: () {
+                    launchUrlString(kMindCorePrivacyUrl);
+                  },
+                  child: Text(
+                    'Privacy Policy: $kMindCorePrivacyUrl',
+                    style: linkStyle,
+                  ).marginSymmetric(vertical: 4.0)),
+              InkWell(
+                  onTap: () {
+                    launchUrlString(kMindCoreTermsUrl);
+                  },
+                  child: Text(
+                    'Terms of Service: $kMindCoreTermsUrl',
+                    style: linkStyle,
+                  ).marginSymmetric(vertical: 4.0)),
+              SelectionArea(
+                  child: const Text('Developer: $kMindCoreDeveloper')
+                      .marginSymmetric(vertical: 4.0)),
+              TextButton.icon(
+                onPressed: () => showMindCoreCoffeeDialog(context),
+                icon: const Icon(Icons.coffee_outlined),
+                label: const Text('Buy me a coffee'),
+              ),
               Container(
-                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
+                decoration: const BoxDecoration(gradient: MyTheme.brandGradient),
                 padding:
                     const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
                 child: SelectionArea(
@@ -2843,14 +2863,14 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} UNITRONIX\n'
+                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Corey Smith (IAM)\n'
                             'Based on $kUpstreamProjectName — Copyright © Purslane Ltd. / RustDesk contributors\n'
                             'Licensed under $kBetterDeskLicenseSpdx\n'
                             '${license.isEmpty ? '' : license}',
                             style: const TextStyle(color: Colors.white),
                           ),
-                          Text(
-                            translate('Slogan_tip'),
+                          const Text(
+                            kMindCoreDeveloper,
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 color: Colors.white),

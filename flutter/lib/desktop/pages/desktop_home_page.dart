@@ -10,6 +10,7 @@ import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/branding_logo.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/mindcore_brand.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
@@ -82,6 +83,32 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         block: _block, mask: true, use: canBeBlocked, child: child);
   }
 
+  Widget buildPolicyLinks(BuildContext context) {
+    Widget link(String label, String url) => TextButton(
+          onPressed: () => launchUrl(Uri.parse(url)),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          child: Text(label, style: const TextStyle(fontSize: 11)),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        link('Privacy', kMindCorePrivacyUrl),
+        link('Terms', kMindCoreTermsUrl),
+        TextButton(
+          onPressed: () => showMindCoreCoffeeDialog(context),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          child: const Text('Buy me a coffee', style: TextStyle(fontSize: 11)),
+        ),
+      ],
+    );
+  }
+
   Widget buildLeftPane(BuildContext context) {
     final isIncomingOnly = bind.isIncomingOnly();
     final isOutgoingOnly = bind.isOutgoingOnly();
@@ -98,6 +125,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         alignment: Alignment.center,
         child: loadLogo(),
       ),
+      buildPolicyLinks(context),
       buildTip(context),
       if (isGenericSupport) buildGenericSupportSetup(context),
       if (isIncomingOnly && !isGenericSupport) buildGenericPairingQr(context),
@@ -209,11 +237,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Connect BetterDesk Support',
+          Text('Connect MindCore-Desk Support',
               style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           const Text(
-            'Enter the public BetterDesk address. The server will provide the remaining configuration after activation.',
+            'Enter the public MindCore-Desk address. The server will provide the remaining configuration after activation.',
             style: TextStyle(fontSize: 11),
           ),
           const SizedBox(height: 8),
@@ -221,7 +249,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             controller: _genericServerController,
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              labelText: 'BetterDesk server',
+              labelText: 'MindCore-Desk server',
               hintText: 'https://support.example.com',
               isDense: true,
             ),
@@ -274,7 +302,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ),
       child: Column(
         children: [
-          const Text('Activate this agent from the BetterDesk panel',
+          const Text('Activate this agent from the MindCore panel',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
@@ -353,9 +381,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           Obx(
             () => Container(
               width: 2,
-              decoration: BoxDecoration(
-                color: BrandingModel.current.accentOr(MyTheme.accent),
-              ),
+              decoration: BrandingModel.current.accentColor.value.isEmpty
+                  ? const BoxDecoration(gradient: MyTheme.brandGradient)
+                  : BoxDecoration(
+                      color: BrandingModel.current.accentOr(MyTheme.accent),
+                    ),
             ),
           ).marginOnly(top: 5),
           Expanded(
@@ -464,9 +494,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             () => Container(
               width: 2,
               height: 52,
-              decoration: BoxDecoration(
-                color: BrandingModel.current.accentOr(MyTheme.accent),
-              ),
+              decoration: BrandingModel.current.accentColor.value.isEmpty
+                  ? const BoxDecoration(gradient: MyTheme.brandGradient)
+                  : BoxDecoration(
+                      color: BrandingModel.current.accentOr(MyTheme.accent),
+                    ),
             ),
           ),
           Expanded(

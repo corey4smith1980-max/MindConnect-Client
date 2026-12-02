@@ -122,6 +122,7 @@ impl Drop for SimpleCallOnReturn {
 }
 
 pub fn global_init() -> bool {
+    crate::mindcore_server::install_identity();
     #[cfg(all(target_os = "linux", feature = "drm"))]
     crate::platform::linux::dispatch_wayland_display_probe();
     #[cfg(target_os = "linux")]
@@ -961,7 +962,7 @@ pub fn get_sysinfo() -> serde_json::Value {
         "license": hbb_common::config::LICENSE_SPDX,
         "upstream_project": hbb_common::config::UPSTREAM_PROJECT_NAME,
         "upstream_repo": hbb_common::config::UPSTREAM_REPO_URL,
-        "source_repo": hbb_common::config::FORK_REPO_URL,
+        "source_repo": crate::mindcore_server::SOURCE_REPO_URL,
     });
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if !domain.is_empty() {
@@ -2495,12 +2496,13 @@ pub fn load_embedded_support_client() -> bool {
 }
 
 pub fn load_custom_client() {
+    crate::mindcore_server::install_identity();
     if load_embedded_support_client() {
         return;
     }
     if is_generic_support_client() {
         apply_custom_client_map(
-            br#"{"app-name":"BetterDesk Support Agent","conn-type":"incoming","disable-settings":"N","override-settings":{"hide-server-settings":"N","hide-help-cards":"N"}}"#,
+            br#"{"app-name":"MindCore-Desk Support","conn-type":"incoming","disable-settings":"N","override-settings":{"hide-server-settings":"N","hide-help-cards":"N"}}"#,
         );
         return;
     }

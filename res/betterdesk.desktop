@@ -1,14 +1,14 @@
 [Desktop Entry]
-Name=BetterDesk Client
+Name=MindCore-Desk
 GenericName=Remote Desktop
-Comment=BetterDesk Remote Desktop
+Comment=MindCore-Desk remote desktop
 Exec=betterdesk %u
 Icon=rustdesk
 Terminal=false
 Type=Application
 StartupNotify=true
 Categories=Network;RemoteAccess;GTK;
-Keywords=internet;linux;dart;rust;remote-control;p2p;betterdesk;remote-desktop;
+Keywords=internet;linux;remote-control;p2p;mindcore;mindcore-desk;remote-desktop;
 Actions=new-window;
 StartupWMClass=betterdesk
 

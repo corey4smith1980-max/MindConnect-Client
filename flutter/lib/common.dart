@@ -259,6 +259,9 @@ class MyTheme {
   static const Color cmIdColor = Color(0xFF21790B);
   static const Color dark = Colors.black87;
   static const Color button = Color(0xFF2C8CFF);
+  static const LinearGradient brandGradient = LinearGradient(
+    colors: [Color(0xFF2EC8FF), Color(0xFF6A4CFF), Color(0xFF3DDC97)],
+  );
   static const Color hoverBorder = Color(0xFF999999);
 
   // ListTile

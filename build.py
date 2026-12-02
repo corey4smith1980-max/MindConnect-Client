@@ -371,14 +371,14 @@ Section: net
 Priority: optional
 Version: %s
 Architecture: %s
-Maintainer: rustdesk <info@rustdesk.com>
-Homepage: https://rustdesk.com
+Maintainer: Corey Smith <support@mindcore.network>
+Homepage: https://mindcore.network
 Conflicts: rustdesk
 Replaces: rustdesk
 Provides: rustdesk
 Depends: libgtk-3-0t64 | libgtk-3-0, libxcb-randr0, libxdo3 | libxdo4, libxfixes3, libxcb-shape0, libxcb-xfixes0, libasound2t64 | libasound2, libsystemd0, curl, libva2, libva-drm2, libva-x11-2, libgstreamer-plugins-base1.0-0, gstreamer1.0-pipewire%s
 Recommends: libayatana-appindicator3-1
-Description: A remote control software.
+Description: MindCore-Desk remote desktop.
 
 """ % (version, get_deb_arch(), get_deb_extra_depends())
     file = open(control_file_path, "w")
@@ -922,10 +922,10 @@ def build_flutter_dmg(version, features):
     mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
     system2(
         f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
-    system2('cp -rf ../target/release/service "./build/macos/Build/Products/Release/BetterDesk Client.app/Contents/MacOS/"')
+    system2('cp -rf ../target/release/service "./build/macos/Build/Products/Release/MindCore-Desk.app/Contents/MacOS/"')
     '''
     system2(
-        "create-dmg --volname \"BetterDesk Client Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon \"BetterDesk Client.app\" 200 190 --hide-extension \"BetterDesk Client.app\" betterdesk.dmg \"./build/macos/Build/Products/Release/BetterDesk Client.app\"")
+        "create-dmg --volname \"MindCore-Desk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon \"MindCore-Desk.app\" 200 190 --hide-extension \"MindCore-Desk.app\" betterdesk.dmg \"./build/macos/Build/Products/Release/MindCore-Desk.app\"")
     os.rename("betterdesk.dmg", f"../betterdesk-{version}.dmg")
     '''
     os.chdir("..")
@@ -1090,9 +1090,9 @@ def main():
             system2('cargo --locked bundle --release --features ' + features)
             if osx:
                 system2(
-                    'strip "target/release/bundle/osx/BetterDesk Client.app/Contents/MacOS/BetterDesk Client"')
+                    'strip "target/release/bundle/osx/MindCore-Desk.app/Contents/MacOS/MindCore-Desk"')
                 system2(
-                    'cp libsciter.dylib "target/release/bundle/osx/BetterDesk Client.app/Contents/MacOS/"')
+                    'cp libsciter.dylib "target/release/bundle/osx/MindCore-Desk.app/Contents/MacOS/"')
                 # https://github.com/sindresorhus/create-dmg
                 system2('/bin/rm -rf *.dmg')
                 pa = os.environ.get('P')
@@ -1104,12 +1104,12 @@ def main():
     #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/RustDesk.app/Contents/MacOS/libsciter.dylib
     #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/RustDesk.app
     # goto "Keychain Access" -> "My Certificates" for below id which starts with "Developer ID Application:"
-    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/BetterDesk Client.app/Contents/MacOS/"*
-    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/BetterDesk Client.app"
+    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/MindCore-Desk.app/Contents/MacOS/"*
+    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/MindCore-Desk.app"
     '''.format(pa))
                 system2(
-                    'create-dmg "BetterDesk Client %s.dmg" "target/release/bundle/osx/BetterDesk Client.app"' % version)
-                os.rename('BetterDesk Client %s.dmg' %
+                    'create-dmg "MindCore-Desk %s.dmg" "target/release/bundle/osx/MindCore-Desk.app"' % version)
+                os.rename('MindCore-Desk %s.dmg' %
                           version, 'betterdesk-%s.dmg' % version)
                 if pa:
                     system2('''

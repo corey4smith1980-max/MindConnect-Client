@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.unitronix.betterdesk</id>
-  <developer id="com.unitronix">
-    <name>BetterDesk</name>
+  <id>com.mindcore.desk</id>
+  <developer id="com.mindcore">
+    <name>Corey Smith</name>
   </developer>
   <launchable type="desktop-id">betterdesk.desktop</launchable>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-only</project_license>
-  <name>BetterDesk Client</name>
+  <name>MindCore-Desk</name>
   <summary>Secure remote desktop access</summary>
   <description>
     <p>
-        BetterDesk Client is a full-featured open source remote control alternative for self-hosting and security with minimal configuration.
+        MindCore-Desk is the desktop remote-control client for mindcore.network. It is developed by Corey Smith (IAM) and based on the RustDesk client.
     </p>
     <ul>
       <li> Works on Windows, macOS, Linux, iOS, Android, Web. </li>

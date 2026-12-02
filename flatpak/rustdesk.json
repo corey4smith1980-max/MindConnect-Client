@@ -1,5 +1,5 @@
 {
-  "id": "com.unitronix.betterdesk",
+  "id": "com.mindcore.desk",
   "runtime": "org.freedesktop.Platform",
   "runtime-version": "24.08",
   "sdk": "org.freedesktop.Sdk",
@@ -28,7 +28,7 @@
         "bsdtar -Oxf betterdesk.deb data.tar.xz | bsdtar -xf -",
         "cp -r usr/* /app/",
         "mkdir -p /app/bin /app/share/metainfo && ln -s /app/share/rustdesk/betterdesk /app/bin/betterdesk && ln -s /app/share/rustdesk/betterdesk /app/bin/rustdesk",
-        "install -Dm644 com.rustdesk.RustDesk.metainfo.xml /app/share/metainfo/com.unitronix.betterdesk.metainfo.xml"
+        "install -Dm644 com.rustdesk.RustDesk.metainfo.xml /app/share/metainfo/com.mindcore.desk.metainfo.xml"
       ],
       "sources": [
         {

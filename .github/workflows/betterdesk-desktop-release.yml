@@ -1,4 +1,4 @@
-# BetterDesk Client (full / clean desktop) — build + GitHub Release.
+# MindCore-Desk (full / clean desktop) — build + GitHub Release.
 #
 # Builds the official BetterDesk desktop client after each update on master
 # (and on desktop/* tags / manual dispatch). Publishes installers with a
@@ -7,12 +7,14 @@
 # Incoming-only Support Agent packages are a separate workflow:
 #   betterdesk-support-generic-release.yml (tags support-v*).
 #
-name: BetterDesk desktop release
+name: MindCore-Desk desktop release
 
 on:
   push:
     branches:
       - master
+      - mindcore-android
+      - cursor/mindcore-desk-desktop-e3ea
     tags:
       - "desktop/*"
     paths-ignore:
@@ -80,9 +82,9 @@ jobs:
           fi
 
           if [ "${IS_DEV}" = "true" ]; then
-            RELEASE_NAME="BetterDesk Client ${VERSION} (dev ${RUN_N})"
+            RELEASE_NAME="MindCore-Desk ${VERSION} (dev ${RUN_N})"
           else
-            RELEASE_NAME="BetterDesk Client ${VERSION}"
+            RELEASE_NAME="MindCore-Desk ${VERSION}"
           fi
 
           # Previous BetterDesk desktop tag for changelog (fallback: last 20 commits)
@@ -112,7 +114,7 @@ jobs:
     secrets: inherit
 
   package-clean-and-release:
-    name: Package clean BetterDesk Client + release notes
+    name: Package MindCore-Desk + release notes
     needs: [prepare, build]
     runs-on: ubuntu-22.04
     permissions:
@@ -264,6 +266,14 @@ jobs:
             exit 1
           fi
 
+          # Published download names. The process file inside remains betterdesk
+          # because IPC, the service, and the installer key off that stem.
+          shopt -s nullglob
+          for f in dist/clean/betterdesk-*; do
+            base=$(basename "$f")
+            mv "$f" "dist/clean/MindCore-Desk-${base#betterdesk-}"
+          done
+
           ls -laR dist > dist-layout.txt
           head -n 200 dist-layout.txt
 
@@ -281,7 +291,7 @@ jobs:
           python3 scripts/validate_generator_templates.py --root dist/generator-templates
           cp dist/generator-templates-*.tar.gz dist/clean/
           cp dist/generator-templates-*.tar.gz.sha256 dist/clean/
-          cp dist/generator-templates/manifest.json dist/clean/betterdesk-${VERSION}-generator-manifest.json
+          cp dist/generator-templates/manifest.json dist/clean/MindCore-Desk-${VERSION}-generator-manifest.json
 
       - name: Write clean desktop manifest
         shell: bash
@@ -292,7 +302,7 @@ jobs:
           version = os.environ["VERSION"]
           root = Path("dist/clean")
           assets = []
-          for p in sorted(root.glob("betterdesk-*")):
+          for p in sorted(root.glob("MindCore-Desk-*")):
               if p.name.endswith("manifest.json"):
                   continue
               h = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -304,12 +314,13 @@ jobs:
               "variant": "clean",
               "version": version,
               "note": (
-                  "Official BetterDesk Client (full). No custom.txt / no Support Agent bake-in. "
-                  "Configure Settings → Network. Incoming-only Support Agents are separate support-v* releases."
+                  "MindCore-Desk desktop client. No custom.txt / no Support Agent bake-in. "
+                  "Public MindCore server is built in; Settings → Network can switch to LAN. "
+                  "Incoming-only Support Agents are separate support-v* releases."
               ),
               "assets": assets,
           }
-          Path("dist/clean/betterdesk-desktop-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          Path("dist/clean/MindCore-Desk-desktop-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
           print(json.dumps(manifest, indent=2))
           PY
 
@@ -342,7 +353,7 @@ jobs:
             echo "### Notes"
             echo
             echo "- Windows: portable **EXE** and installed **MSI** for x86_64 and ARM64."
-            echo "- Configure servers in Settings → Network, or import a deploy string from the BetterDesk panel."
+            echo "- MindCore server defaults are built in. Settings → Network can switch to a LAN server."
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             if [ "${IS_DEV}" = "true" ]; then
               echo "- This is a **development prerelease** published after an update on \`master\`."

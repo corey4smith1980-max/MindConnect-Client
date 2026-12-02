@@ -7,8 +7,8 @@ cd flutter; flutter pub get; cd -
 ./build.py --flutter
 rm betterdesk-$VERSION.dmg
 # security find-identity -v
-codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict "./flutter/build/macos/Build/Products/Release/BetterDesk Client.app" -vvv
-create-dmg --icon "BetterDesk Client.app" 200 190 --hide-extension "BetterDesk Client.app" --window-size 800 400 --app-drop-link 600 185 betterdesk-$VERSION.dmg "./flutter/build/macos/Build/Products/Release/BetterDesk Client.app"
+codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict "./flutter/build/macos/Build/Products/Release/MindCore-Desk.app" -vvv
+create-dmg --icon "MindCore-Desk.app" 200 190 --hide-extension "MindCore-Desk.app" --window-size 800 400 --app-drop-link 600 185 betterdesk-$VERSION.dmg "./flutter/build/macos/Build/Products/Release/MindCore-Desk.app"
 codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict betterdesk-$VERSION.dmg -vvv
 # notarize the betterdesk-${{ env.VERSION }}.dmg
 rcodesign notary-submit --api-key-path ~/.p12/api-key.json  --staple betterdesk-$VERSION.dmg

@@ -55,18 +55,18 @@ for relative in ("appimage/AppImageBuilder-x86_64.yml", "appimage/AppImageBuilde
     appimage = read(relative)
     require(relative, appimage, 'bsdtar -xvf "$DEB"')
     require(relative, appimage, "exec: usr/share/rustdesk/betterdesk")
-    require(relative, appimage, "name: BetterDesk")
+    require(relative, appimage, "name: MindCore-Desk")
 
 flatpak = read("flatpak/rustdesk.json")
 require("flatpak/rustdesk.json", flatpak, '"command": "betterdesk"')
 require("flatpak/rustdesk.json", flatpak, "/app/share/rustdesk/betterdesk")
-require("flatpak/rustdesk.json", flatpak, "/app/share/metainfo/com.unitronix.betterdesk.metainfo.xml")
+require("flatpak/rustdesk.json", flatpak, "/app/share/metainfo/com.mindcore.desk.metainfo.xml")
 
 pkgbuild = read("res/PKGBUILD")
 require("res/PKGBUILD", pkgbuild, 'install -Dm 755 "${HBB}/target/release/rustdesk" "${pkgdir}/usr/share/rustdesk/betterdesk"')
 
 preprocess = read("res/msi/preprocess.py")
-require("res/msi/preprocess.py", preprocess, 'default="BetterDesk Client"')
+require("res/msi/preprocess.py", preprocess, 'default="MindCore-Desk"')
 require("res/msi/preprocess.py", preprocess, '"betterdesk.exe"')
 require("res/msi/preprocess.py", preprocess, 'UriScheme="betterdesk"')
 regs = read("res/msi/Package/Components/Regs.wxs")
@@ -75,18 +75,23 @@ require("res/msi/Package/Components/Regs.wxs", regs, 'Key="$(var.LegacyUriScheme
 require("res/msi/Package/Components/RustDesk.wxs", read("res/msi/Package/Components/RustDesk.wxs"), 'Name="$(var.Executable)"')
 
 mac_xcconfig = read("flutter/macos/Runner/Configs/AppInfo.xcconfig")
-require("flutter/macos/Runner/Configs/AppInfo.xcconfig", mac_xcconfig, "PRODUCT_NAME = BetterDesk Client")
+require("flutter/macos/Runner/Configs/AppInfo.xcconfig", mac_xcconfig, "PRODUCT_NAME = MindCore-Desk")
 require(
     "flutter/macos/Runner/Configs/AppInfo.xcconfig",
     mac_xcconfig,
-    "PRODUCT_BUNDLE_IDENTIFIER = com.unitronix.betterdesk",
+    "PRODUCT_BUNDLE_IDENTIFIER = com.mindcore.desk",
 )
 mac_plist = read("flutter/macos/Runner/Info.plist")
 require("flutter/macos/Runner/Info.plist", mac_plist, "<string>betterdesk</string>")
 require("flutter/macos/Runner/Info.plist", mac_plist, "<string>rustdesk</string>")
 macos_runtime = read("src/platform/macos.rs")
-require("src/platform/macos.rs", macos_runtime, 'com.unitronix.{}_service.plist')
-require("src/platform/macos.rs", macos_runtime, 'com.unitronix.{}_server.plist')
+require("src/platform/macos.rs", macos_runtime, "MAC_LAUNCHD_DAEMON_PLIST")
+require("src/platform/macos.rs", macos_runtime, "MAC_LAUNCHD_AGENT_PLIST")
+mindcore = read("src/mindcore_server.rs")
+require("src/mindcore_server.rs", mindcore, "com.mindcore.desk.service.plist")
+require("src/mindcore_server.rs", mindcore, "com.mindcore.desk.server.plist")
+require("src/mindcore_server.rs", mindcore, "104.207.90.103")
+require("src/mindcore_server.rs", mindcore, "wss://mindcore.network/cdap")
 
 release = read(".github/workflows/betterdesk-desktop-release.yml")
 require(".github/workflows/betterdesk-desktop-release.yml", release, 'betterdesk-unsigned-macos-${arch}')

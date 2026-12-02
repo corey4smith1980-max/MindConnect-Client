@@ -81,7 +81,7 @@ def make_parser():
         help='Connection type, e.g. "incoming", "outgoing". Default is empty, means incoming-outgoing',
     )
     parser.add_argument(
-        "--app-name", type=str, default="BetterDesk Client", help="The app name."
+        "--app-name", type=str, default="MindCore-Desk", help="The app name."
     )
     parser.add_argument(
         "--exe-name", type=str, default="", help="The executable file name."

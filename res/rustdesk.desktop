@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=BetterDesk Client
+Name=MindCore-Desk
 GenericName=Remote Desktop
-Comment=BetterDesk Remote Desktop
+Comment=MindCore-Desk remote desktop
 Exec=betterdesk %u
 Icon=rustdesk
 Terminal=false

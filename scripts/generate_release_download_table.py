@@ -35,20 +35,33 @@ def _link(label: str, repo: str, tag: str, name: str | None) -> str:
     return f"[{label}]({_url(repo, tag, name)})"
 
 
+_DESKTOP_PREFIXES = ("MindCore-Desk-", "betterdesk-")
+
+
+def _desktop_rest(name: str) -> str | None:
+    for prefix in _DESKTOP_PREFIXES:
+        if name.startswith(prefix):
+            return name[len(prefix) :]
+    return None
+
+
 def _classify_desktop(name: str) -> tuple[str, str, str] | None:
     """Return (platform, arch, kind) for full desktop assets."""
-    # betterdesk-1.5.0-x86_64.exe / .msi
-    m = re.match(r"^betterdesk-[^-]+-(x86_64|aarch64)\.(exe|msi)$", name)
+    rest = _desktop_rest(name)
+    if rest is None:
+        return None
+    # 1.5.0-x86_64.exe / .msi
+    m = re.match(r"^[^-]+-(x86_64|aarch64)\.(exe|msi)$", rest)
     if m:
         return "windows", m.group(1), m.group(2)
-    # betterdesk-1.5.0-windows-x86_64.tar.gz
-    m = re.match(r"^betterdesk-[^-]+-windows-(x86_64|aarch64)\.tar\.gz$", name)
+    # 1.5.0-windows-x86_64.tar.gz
+    m = re.match(r"^[^-]+-windows-(x86_64|aarch64)\.tar\.gz$", rest)
     if m:
         return "windows", m.group(1), "portable"
-    # betterdesk-1.5.0-linux-x86_64.deb / .rpm / -suse.rpm / -portable.tar.gz
+    # 1.5.0-linux-x86_64.deb / .rpm / -suse.rpm / -portable.tar.gz
     m = re.match(
-        r"^betterdesk-[^-]+-linux-(x86_64|aarch64)(?:-(suse))?(\.deb|\.rpm|-portable\.tar\.gz)$",
-        name,
+        r"^[^-]+-linux-(x86_64|aarch64)(?:-(suse))?(\.deb|\.rpm|-portable\.tar\.gz)$",
+        rest,
     )
     if m:
         arch = m.group(1)
@@ -62,8 +75,8 @@ def _classify_desktop(name: str) -> tuple[str, str, str] | None:
             return "linux", arch, "rpm"
         if ext == "-portable.tar.gz":
             return "linux", arch, "portable"
-    # betterdesk-1.5.0-macos-x86_64.dmg / .tar.gz
-    m = re.match(r"^betterdesk-[^-]+-macos-(x86_64|aarch64)\.(dmg|tar\.gz)$", name)
+    # 1.5.0-macos-x86_64.dmg / .tar.gz
+    m = re.match(r"^[^-]+-macos-(x86_64|aarch64)\.(dmg|tar\.gz)$", rest)
     if m:
         kind = "dmg" if m.group(2) == "dmg" else "portable"
         return "macos", m.group(1), kind
@@ -133,11 +146,11 @@ def render_table(
     tag: str,
 ) -> str:
     if product == "desktop":
-        title = "### Full Client (BetterDesk Desktop)"
+        title = "### Full Client (MindCore-Desk)"
         blurb = (
             "**Type:** full remote-desktop client (`product_sku=betterdesk-desktop`). "
-            "Can connect outbound and accept inbound. Configure the server in "
-            "**Settings → Network** (or via a deploy string from the BetterDesk panel)."
+            "Can connect outbound and accept inbound. The MindCore server is built in. "
+            "Use **Settings → Network** to switch to a LAN server."
         )
     else:
         title = "### Incoming-only Support Agent"
@@ -210,7 +223,10 @@ def render_notes(
         if product == "desktop":
             if name.startswith("generator-templates") or name.endswith("generator-manifest.json"):
                 other.append(f"- [{name}]({_url(repo, tag, name)}) — clean Generator templates")
-            elif name == "betterdesk-desktop-manifest.json":
+            elif name in (
+                "betterdesk-desktop-manifest.json",
+                "MindCore-Desk-desktop-manifest.json",
+            ):
                 other.append(f"- [{name}]({_url(repo, tag, name)}) — desktop release manifest")
         else:
             if name in ("manifest.json", "manifest.sig", "SHA256SUMS"):

@@ -1,5 +1,5 @@
 [Unit]
-Description=BetterDesk Client
+Description=MindCore-Desk
 Requires=network.target
 After=systemd-user-sessions.service
 

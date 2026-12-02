@@ -1,10 +1,10 @@
 [package]
 name = "rustdesk"
 version = "1.5.0"
-authors = ["UNITRONIX <https://github.com/UNITRONIX/BetterDesk>"]
+authors = ["Corey Smith <support@mindcore.network>"]
 edition = "2021"
 build= "build.rs"
-description = "BetterDesk Remote Desktop"
+description = "MindCore-Desk Remote Desktop"
 default-run = "rustdesk"
 rust-version = "1.75"
 
@@ -217,9 +217,9 @@ exclude = ["vdi/host"]
 libxdo-sys = { path = "libs/libxdo-sys-stub" }
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © UNITRONIX. All rights reserved."
-ProductName = "BetterDesk Client"
-FileDescription = "BetterDesk Client"
+LegalCopyright = "Copyright © Corey Smith. All rights reserved."
+ProductName = "MindCore-Desk"
+FileDescription = "MindCore-Desk"
 OriginalFilename = "betterdesk.exe"
 
 [target.'cfg(target_os="windows")'.build-dependencies]
@@ -236,8 +236,8 @@ hound = "3.5"
 docopt = "1.1"
 
 [package.metadata.bundle]
-name = "BetterDesk Client"
-identifier = "com.unitronix.betterdesk"
+name = "MindCore-Desk"
+identifier = "com.mindcore.desk"
 icon = ["res/32x32.png", "res/128x128.png", "res/128x128@2x.png"]
 osx_minimum_system_version = "10.14"
 

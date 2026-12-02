@@ -363,12 +363,18 @@ fn update_daemon_agent(agent_plist_file: String, update_source: UpdateSource) ->
 }
 
 fn correct_app_name(s: &str) -> String {
+    let app = crate::get_app_name();
+    let slug = app.to_lowercase().replace(' ', "-");
     let mut s = s.to_owned();
     if let Some(bundleid) = get_bundle_id() {
         s = s.replace("com.carriez.rustdesk", &bundleid);
+        s = s.replace("com.unitronix.betterdesk", &bundleid);
     }
-    s = s.replace("rustdesk", &crate::get_app_name().to_lowercase());
-    s = s.replace("RustDesk", &crate::get_app_name());
+    s = s.replace("BetterDesk Client", &app);
+    s = s.replace("RustDesk", &app);
+    // "betterdesk" contains "rustdesk"; replace the longer token first.
+    s = s.replace("betterdesk", &slug);
+    s = s.replace("rustdesk", &slug);
     s
 }
 
@@ -395,14 +401,8 @@ fn write_plist_atomically(path: &str, body: &str) -> ResultType<()> {
 }
 
 pub fn write_plists() -> ResultType<()> {
-    let daemon_plist_path = format!(
-        "/Library/LaunchDaemons/com.unitronix.{}_service.plist",
-        hbb_common::config::EXE_NAME
-    );
-    let agent_plist_path = format!(
-        "/Library/LaunchAgents/com.unitronix.{}_server.plist",
-        hbb_common::config::EXE_NAME
-    );
+    let daemon_plist_path = crate::mindcore_server::MAC_LAUNCHD_DAEMON_PLIST.to_owned();
+    let agent_plist_path = crate::mindcore_server::MAC_LAUNCHD_AGENT_PLIST.to_owned();
     let Some(daemon_plist) = PRIVILEGES_SCRIPTS_DIR.get_file("daemon.plist") else {
         bail!("daemon.plist not found in embedded resources");
     };
@@ -1222,8 +1222,8 @@ pub fn update_from_dmg_as_root(dmg_path: &str, expected_version: &str) -> Result
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&tmp_dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    let agent_plist = format!("/Library/LaunchAgents/com.unitronix.{}_server.plist", hbb_common::config::EXE_NAME);
-    let daemon_plist = format!("/Library/LaunchDaemons/com.unitronix.{}_service.plist", hbb_common::config::EXE_NAME);
+    let agent_plist = crate::mindcore_server::MAC_LAUNCHD_AGENT_PLIST.to_owned();
+    let daemon_plist = crate::mindcore_server::MAC_LAUNCHD_DAEMON_PLIST.to_owned();
 
     log::info!("[root-update] Starting silent root update from {}", dmg_path);
     // Check sessions before extracting to avoid unnecessary work
@@ -1355,8 +1355,8 @@ pub fn update_from_dmg_as_root(dmg_path: &str, expected_version: &str) -> Result
     // Write a shell script that runs detached after this function returns.
     // We cannot directly replace /Applications/RustDesk.app while it is running,
     // so we spawn a script that waits, kills processes, copies, and restarts.
-    let daemon_label = format!("com.unitronix.{}_service", hbb_common::config::EXE_NAME);
-    let agent_label = format!("com.unitronix.{}_server", hbb_common::config::EXE_NAME);
+    let daemon_label = crate::mindcore_server::MAC_LAUNCHD_DAEMON_LABEL;
+    let agent_label = crate::mindcore_server::MAC_LAUNCHD_AGENT_LABEL;
     let script_path = format!("{}/betterdesk_update.sh", tmp_dir);
     let script = format!(
         r#"#!/bin/sh
