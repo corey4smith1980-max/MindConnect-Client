@@ -27,6 +27,12 @@ import com.ismartcoding.plain.ui.platform.system.getIcon
 import com.ismartcoding.plain.i18n.Res
 import com.ismartcoding.plain.i18n.local_chat
 import com.ismartcoding.plain.i18n.local_chat_desc
+import com.ismartcoding.plain.i18n.support_chat_live_counts
+import com.ismartcoding.plain.i18n.support_chat_live_lede
+import com.ismartcoding.plain.i18n.support_chat_live_title
+import com.ismartcoding.plain.i18n.support_chat_section_assistant
+import com.ismartcoding.plain.i18n.support_chat_section_channels
+import com.ismartcoding.plain.i18n.support_chat_section_devices
 import com.ismartcoding.plain.ui.base.BottomSpace
 import com.ismartcoding.plain.ui.base.TopSpace
 import com.ismartcoding.plain.ui.base.VerticalSpace

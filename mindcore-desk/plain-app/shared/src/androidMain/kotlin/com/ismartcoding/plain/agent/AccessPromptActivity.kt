@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -15,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import com.ismartcoding.plain.permissions.ControlHubPermissionGate
 
 /**
  * Compact / translucent activity used when the user taps Allow on an overlay or heads-up
@@ -144,7 +144,7 @@ class AccessPromptActivity : ComponentActivity() {
             }
             "all_files" -> {
                 waitingSettings = true
-                runCatching { settingsLauncher.launch(ControlHubPermissionGate.allFilesIntent(this)) }.onFailure { waitingSettings = false; finishPrompt() }
+                runCatching { settingsLauncher.launch(allFilesIntent()) }.onFailure { waitingSettings = false; finishPrompt() }
             }
             "battery" -> {
                 waitingSettings = true
@@ -242,6 +242,20 @@ class AccessPromptActivity : ComponentActivity() {
         setContentView(root)
         // Also open App info immediately so the user lands on the right screen.
         RestrictedSettingsGuide.openAppInfo(this)
+    }
+
+    // Same settings target as ControlHubPermissionGate.allFilesIntent. That type lives in the
+    // app module, which shared cannot import.
+    private fun allFilesIntent(): Intent {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+            } catch (_: Exception) {
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
     }
 }
 
