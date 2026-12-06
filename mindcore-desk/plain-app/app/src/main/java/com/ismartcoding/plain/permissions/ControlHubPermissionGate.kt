@@ -2,7 +2,6 @@ package com.ismartcoding.plain.permissions
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,10 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
-import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 
@@ -21,9 +18,8 @@ object ControlHubPermissionGate {
     const val PREFS = "control_hub_permissions"
     const val KEY_FIRST_RUN_DONE = "first_run_sequence_done"
     const val KEY_LAST_REMINDER_MS = "last_reminder_ms"
-    /** Automatic access reminder: at most ONE per day (was every 10-15 minutes). */
+    /** Automatic access reminder: at most ONE per day. */
     const val REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000L
-    /** How often the app checks whether the daily reminder is due (the 24 h limit is enforced by the timestamp). */
     const val REMINDER_CHECK_MS = 60 * 60 * 1000L
 
     val runtimePermissions: List<String> = buildList {
@@ -96,8 +92,8 @@ object ControlHubPermissionGate {
     }
 
     fun hasOutstanding(context: Context): Boolean {
-        // Screen capture is asked for when a session starts, so it never triggers the daily reminder.
-        return com.ismartcoding.plain.agent.AccessRequests.missing(context).any { it.key != "screen_capture" }
+        // Screen capture is asked only for an active remote session — never drives daily reminder / first-run flash.
+        return com.ismartcoding.plain.agent.AccessRequests.setupMissing(context).isNotEmpty()
     }
 
     fun markReminded(context: Context) {

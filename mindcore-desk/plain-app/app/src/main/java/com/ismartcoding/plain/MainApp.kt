@@ -12,14 +12,29 @@ import com.ismartcoding.plain.permissions.ControlHubPermissionGate
 import com.ismartcoding.plain.agent.BetterDeskAgentConfig
 import com.ismartcoding.plain.agent.BetterDeskAgentService
 import com.ismartcoding.plain.platform.media.clearImageMemoryCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MainApp : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun onCreate() {
         super.onCreate()
         setAppContext(this, buildChannel = BuildConfig.CHANNEL)
         CrashHandler.install(this)
         NetworkMonitor.init(this)
         initializeApp()
+        // Unattended Control Hub: operator already signed into MindCore-Desk console.
+        // Do not require Plain password / approve-on-phone for the web tunnel.
+        appScope.launch {
+            runCatching {
+                if (Prefs.loginRequireApproval.value) {
+                    Prefs.setLoginRequireApproval(false)
+                }
+            }
+        }
         BetterDeskAgentConfig.configure(
             idServer = BuildConfig.BETTERDESK_ID_SERVER,
             idPort = BuildConfig.BETTERDESK_ID_PORT,
@@ -37,7 +52,6 @@ class MainApp : Application() {
         val reminderHandler = Handler(Looper.getMainLooper())
         reminderHandler.postDelayed(object : Runnable {
             override fun run() {
-                // At most one automatic access request per day (maybeRemind enforces the 24 h limit).
                 ControlHubPermissionGate.maybeRemind(this@MainApp)
                 reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_CHECK_MS)
             }
@@ -45,6 +59,7 @@ class MainApp : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity is ControlHubPermissionActivity) return
+                if (activity.javaClass.name.contains("AccessPromptActivity")) return
                 if (ControlHubPermissionGate.shouldBlockDashboard(activity)) {
                     activity.startActivity(Intent(activity, ControlHubPermissionActivity::class.java))
                 }
