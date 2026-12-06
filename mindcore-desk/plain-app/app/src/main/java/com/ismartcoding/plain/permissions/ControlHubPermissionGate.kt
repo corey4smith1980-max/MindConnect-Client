@@ -21,7 +21,10 @@ object ControlHubPermissionGate {
     const val PREFS = "control_hub_permissions"
     const val KEY_FIRST_RUN_DONE = "first_run_sequence_done"
     const val KEY_LAST_REMINDER_MS = "last_reminder_ms"
-    const val REMINDER_INTERVAL_MS = 10 * 60 * 1000L
+    /** Automatic access reminder: at most ONE per day (was every 10-15 minutes). */
+    const val REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000L
+    /** How often the app checks whether the daily reminder is due (the 24 h limit is enforced by the timestamp). */
+    const val REMINDER_CHECK_MS = 60 * 60 * 1000L
 
     val runtimePermissions: List<String> = buildList {
         add(Manifest.permission.READ_SMS)
@@ -93,7 +96,13 @@ object ControlHubPermissionGate {
     }
 
     fun hasOutstanding(context: Context): Boolean {
-        return missingRuntime(context).isNotEmpty() || missingSpecial(context).isNotEmpty()
+        // Screen capture is asked for when a session starts, so it never triggers the daily reminder.
+        return com.ismartcoding.plain.agent.AccessRequests.missing(context).any { it.key != "screen_capture" }
+    }
+
+    fun markReminded(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_LAST_REMINDER_MS, System.currentTimeMillis()).apply()
     }
 
     fun isFirstRunDone(context: Context): Boolean {

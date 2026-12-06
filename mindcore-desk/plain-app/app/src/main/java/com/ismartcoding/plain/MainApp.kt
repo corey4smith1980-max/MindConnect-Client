@@ -37,10 +37,11 @@ class MainApp : Application() {
         val reminderHandler = Handler(Looper.getMainLooper())
         reminderHandler.postDelayed(object : Runnable {
             override fun run() {
+                // At most one automatic access request per day (maybeRemind enforces the 24 h limit).
                 ControlHubPermissionGate.maybeRemind(this@MainApp)
-                reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_INTERVAL_MS)
+                reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_CHECK_MS)
             }
-        }, ControlHubPermissionGate.REMINDER_INTERVAL_MS)
+        }, ControlHubPermissionGate.REMINDER_CHECK_MS)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity is ControlHubPermissionActivity) return
