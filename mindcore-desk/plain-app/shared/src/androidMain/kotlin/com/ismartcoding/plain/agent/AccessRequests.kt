@@ -8,10 +8,21 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.ismartcoding.plain.lib.logcat.LogCat
@@ -24,18 +35,28 @@ import kotlinx.serialization.json.put
 /**
  * MindCore-Desk feature-access requests.
  *
- * The admin console can (1) read which features this phone has allowed and (2) ask the phone's user to allow one
- * that is still missing. A request never grants anything by itself: it opens the visible MindCore-Desk chat screen
- * (plus a notification) where the user taps Allow, which shows Android's own system prompt, or Not now.
- * Automatic reminders are limited to once a day (see ControlHubPermissionGate); operator requests are on demand.
+ * Operator pushes never require opening the full app first: they surface as (1) a system overlay
+ * when Display over other apps is allowed, and/or (2) an actionable heads-up notification with
+ * Allow / Not now. The branded chat screen remains available via "Open chat".
+ * Screen capture is never prompted at install — only when an active remote screen session starts.
  */
 object AccessRequests {
     private const val TAG = "AccessRequests"
     const val ACTIVITY_CLASS = "com.ismartcoding.plain.permissions.ControlHubPermissionActivity"
+    const val PROMPT_ACTIVITY_CLASS = "com.ismartcoding.plain.agent.AccessPromptActivity"
+    const val RECEIVER_CLASS = "com.ismartcoding.plain.agent.AccessRequestReceiver"
     const val EXTRA_PERMISSION = "mc_access_permission"
     const val EXTRA_REQUESTED_BY = "mc_access_requested_by"
+    const val EXTRA_ACTION = "mc_access_action"
+    const val ACTION_ALLOW = "allow"
+    const val ACTION_DECLINE = "decline"
+    const val ACTION_CHAT = "chat"
     private const val CHANNEL_ID = "mindcore_access_requests"
     private const val NOTIFICATION_ID = 9921
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile private var overlayView: View? = null
+    @Volatile private var overlayKey: String? = null
 
     data class Feature(val key: String, val label: String, val reason: String, val runtime: List<String>)
 
@@ -58,11 +79,14 @@ object AccessRequests {
         if (Build.VERSION.SDK_INT >= 31) add(Feature("bluetooth", "Nearby devices", "Reports Bluetooth status.", listOf(Manifest.permission.BLUETOOTH_CONNECT)))
         add(Feature("all_files", "All files access", "Lets the admin web app browse and transfer files.", emptyList()))
         add(Feature("battery", "Battery exemption", "Stops Android from killing the agent in the background.", emptyList()))
-        add(Feature("overlay", "Display over other apps", "Lets MindCore-Desk show requests while another app is open.", emptyList()))
+        add(Feature("overlay", "Display over other apps", "Lets MindCore-Desk show access requests over whatever is on screen.", emptyList()))
         add(Feature("notification_listener", "Notification access", "Shows this phone's notifications in the admin web app.", emptyList()))
         add(Feature("accessibility", "Accessibility (remote control)", "Lets the admin tap, swipe and type during a screen share you can see.", emptyList()))
         add(Feature("screen_capture", "Screen capture (screen share)", "Lets the admin see this screen during a session. Android shows its own prompt and a cast icon.", emptyList()))
     }
+
+    /** Setup / reminder queue — never includes screen_capture (that is asked only for an active session). */
+    fun setupMissing(ctx: Context): List<Feature> = missing(ctx).filter { it.key != "screen_capture" }
 
     fun feature(key: String): Feature? = FEATURES.firstOrNull { it.key == key }
 
@@ -85,7 +109,6 @@ object AccessRequests {
 
     fun missing(ctx: Context): List<Feature> = FEATURES.filterNot { isGranted(ctx, it.key) }
 
-    /** Status for the admin console: answers a console request, never pushed by the phone. */
     fun status(ctx: Context): JsonObject = buildJsonObject {
         put("permissions", buildJsonArray {
             FEATURES.forEach { f ->
@@ -97,45 +120,216 @@ object AccessRequests {
             }
         })
         put("sdk", Build.VERSION.SDK_INT)
+        put("overlay_ready", Settings.canDrawOverlays(ctx))
     }
 
-    /** Shows the operator's request to the phone user. Returns a result object for the console. */
+    /**
+     * Shows the operator's request without requiring the user to open the app.
+     * Prefer system overlay + actionable heads-up; chat screen is optional.
+     */
     fun request(ctx: Context, key: String, by: String): JsonObject {
         val f = feature(key) ?: return buildJsonObject { put("requested", key); put("prompted", false); put("error", "unknown_or_not_applicable") }
         if (isGranted(ctx, key)) return buildJsonObject { put("requested", key); put("prompted", false); put("already_granted", true) }
         val app = ctx.applicationContext
+        val who = by.take(64).ifBlank { "admin" }
+
+        // Screen capture for an active remote session uses the dedicated consent flow (full-screen intent).
+        if (key == "screen_capture") {
+            ScreenCaptureConsentActivity.prompt(app)
+            postNotice(app, f, who, includeOverlay = false)
+            return buildJsonObject { put("requested", key); put("prompted", true); put("label", f.label); put("via", "screen_consent") }
+        }
+
+        postNotice(app, f, who, includeOverlay = true)
+        val overlayShown = if (Settings.canDrawOverlays(app)) {
+            mainHandler.post { showOverlay(app, f, who) }
+            true
+        } else {
+            // Without overlay permission, still surface a compact prompt activity (not the full chat).
+            startPrompt(app, f.key, who, "card")
+            false
+        }
+        LogCat.d("$TAG: operator request for ${f.key} (overlay=$overlayShown)")
+        return buildJsonObject {
+            put("requested", key)
+            put("prompted", true)
+            put("label", f.label)
+            put("overlay", overlayShown)
+            put("heads_up", true)
+        }
+    }
+
+    fun startPrompt(app: Context, key: String, by: String, action: String) {
+        val intent = Intent().apply {
+            component = ComponentName(app.packageName, PROMPT_ACTIVITY_CLASS)
+            putExtra(EXTRA_PERMISSION, key)
+            putExtra(EXTRA_REQUESTED_BY, by)
+            putExtra(EXTRA_ACTION, action)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        runCatching { app.startActivity(intent) }
+    }
+
+    fun openChat(app: Context, key: String, by: String) {
         val intent = Intent().apply {
             component = ComponentName(app.packageName, ACTIVITY_CLASS)
             putExtra(EXTRA_PERMISSION, key)
-            putExtra(EXTRA_REQUESTED_BY, by.take(64))
+            putExtra(EXTRA_REQUESTED_BY, by)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        val started = runCatching { app.startActivity(intent) }.isSuccess
-        postNotice(app, intent, f)
-        LogCat.d("$TAG: operator request for ${f.key} shown (activity=$started)")
-        return buildJsonObject { put("requested", key); put("prompted", true); put("label", f.label) }
+        runCatching { app.startActivity(intent) }
+        dismissOverlay(app)
+        dismissNotification(app)
     }
 
-    private fun postNotice(app: Context, intent: Intent, f: Feature) {
+    fun decline(app: Context, key: String) {
+        LogCat.d("$TAG: declined $key")
+        dismissOverlay(app)
+        dismissNotification(app)
+    }
+
+    private fun postNotice(app: Context, f: Feature, by: String, includeOverlay: Boolean) {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Access requests", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Feature-access requests from your MindCore-Desk admin console"
+                    setBypassDnd(true)
+                    enableVibration(true)
                 },
             )
         }
-        val pi = PendingIntent.getActivity(app, 9922, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val allowPi = pendingAction(app, 9922, f.key, by, ACTION_ALLOW)
+        val declinePi = pendingAction(app, 9923, f.key, by, ACTION_DECLINE)
+        val chatPi = pendingAction(app, 9924, f.key, by, ACTION_CHAT)
         val icon = app.resources.getIdentifier("notification", "drawable", app.packageName).takeIf { it != 0 } ?: app.applicationInfo.icon
         val n = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(icon)
             .setContentTitle("MindCore-Desk access request")
-            .setContentText("Your admin console asks to allow: ${f.label}. Tap to review.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pi)
+            .setContentText("$by asks to allow: ${f.label}")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$by asks to allow: ${f.label}.\n${f.reason}"))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(allowPi)
+            .setFullScreenIntent(allowPi, true)
+            .addAction(0, "Allow", allowPi)
+            .addAction(0, "Not now", declinePi)
+            .addAction(0, "Open chat", chatPi)
             .setAutoCancel(true)
+            .setOngoing(false)
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
+        if (includeOverlay) { /* overlay handled by caller */ }
+    }
+
+    private fun pendingAction(app: Context, req: Int, key: String, by: String, action: String): PendingIntent {
+        val i = Intent().apply {
+            component = ComponentName(app.packageName, RECEIVER_CLASS)
+            putExtra(EXTRA_PERMISSION, key)
+            putExtra(EXTRA_REQUESTED_BY, by)
+            putExtra(EXTRA_ACTION, action)
+        }
+        return PendingIntent.getBroadcast(app, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun showOverlay(app: Context, f: Feature, by: String) {
+        dismissOverlay(app)
+        val wm = app.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+        val density = app.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val card = LinearLayout(app).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            background = GradientDrawable().apply {
+                setColor(0xF00F1430.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xFF2A2F5A.toInt())
+            }
+            elevation = dp(12).toFloat()
+        }
+        card.addView(TextView(app).apply {
+            text = "MindCore-Desk"
+            setTextColor(0xFF00C2FF.toInt())
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(app).apply {
+            text = "$by asks to allow"
+            setTextColor(0xFF9CA3AF.toInt())
+            textSize = 12f
+            setPadding(0, dp(4), 0, 0)
+        })
+        card.addView(TextView(app).apply {
+            text = f.label
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(2), 0, dp(6))
+        })
+        card.addView(TextView(app).apply {
+            text = f.reason
+            setTextColor(0xFFD1D5DB.toInt())
+            textSize = 13f
+            setPadding(0, 0, 0, dp(12))
+        })
+        val row = LinearLayout(app).apply { orientation = LinearLayout.HORIZONTAL }
+        fun actionBtn(label: String, primary: Boolean, onClick: () -> Unit): Button {
+            return Button(app).apply {
+                text = label
+                isAllCaps = false
+                setTextColor(0xFFFFFFFF.toInt())
+                background = if (primary) {
+                    GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF00B4F0.toInt(), 0xFF7B2FF7.toInt())).apply { cornerRadius = dp(22).toFloat() }
+                } else {
+                    GradientDrawable().apply { setColor(0xFF1C2250.toInt()); cornerRadius = dp(22).toFloat() }
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+        row.addView(actionBtn("Allow", true) {
+            dismissOverlay(app)
+            dismissNotification(app)
+            startPrompt(app, f.key, by, ACTION_ALLOW)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(8) })
+        row.addView(actionBtn("Not now", false) {
+            decline(app, f.key)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        card.addView(row)
+
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(48)
+            width = (app.resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(420))
+        }
+        runCatching {
+            wm.addView(card, lp)
+            overlayView = card
+            overlayKey = f.key
+        }.onFailure { LogCat.w("$TAG: overlay failed: ${it.message}") }
+    }
+
+    fun dismissOverlay(ctx: Context) {
+        val app = ctx.applicationContext
+        val view = overlayView ?: return
+        overlayView = null
+        overlayKey = null
+        mainHandler.post {
+            runCatching {
+                (app.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.removeView(view)
+            }
+        }
     }
 
     fun dismissNotification(ctx: Context) {
