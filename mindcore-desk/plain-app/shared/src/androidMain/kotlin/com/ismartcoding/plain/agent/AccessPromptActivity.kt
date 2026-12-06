@@ -27,6 +27,7 @@ class AccessPromptActivity : ComponentActivity() {
     private var featureKey: String = ""
     private var requestedBy: String = "admin"
     private var waitingSettings = false
+    private var launchedRestrictedTarget = false
 
     private val runtimeLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         finishPrompt()
@@ -157,10 +158,12 @@ class AccessPromptActivity : ComponentActivity() {
             }
             "notification_listener" -> {
                 waitingSettings = true
+                launchedRestrictedTarget = true
                 runCatching { settingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.onFailure { waitingSettings = false; finishPrompt() }
             }
             "accessibility" -> {
                 waitingSettings = true
+                launchedRestrictedTarget = true
                 runCatching { settingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }.onFailure { waitingSettings = false; finishPrompt() }
             }
             else -> finishPrompt()
@@ -170,6 +173,75 @@ class AccessPromptActivity : ComponentActivity() {
     private fun finishPrompt() {
         AccessRequests.dismissNotification(this)
         AccessRequests.dismissOverlay(this)
+        val key = featureKey
+        if (launchedRestrictedTarget && RestrictedSettingsGuide.needsRestrictedFallback(key) && !AccessRequests.isGranted(this, key)) {
+            val f = AccessRequests.feature(key)
+            android.widget.Toast.makeText(this, RestrictedSettingsGuide.guidanceTitle() + ": open App info → ⋮ → Allow restricted settings", android.widget.Toast.LENGTH_LONG).show()
+            // Show compact card with steps, then open App Info.
+            launchedRestrictedTarget = false
+            showRestrictedGuide(f?.label ?: key)
+            return
+        }
         finish()
     }
+
+    private fun showRestrictedGuide(featureLabel: String) {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(0xCC0B1024.toInt())
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF0F1430.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xFF2A2F5A.toInt())
+            }
+        }
+        card.addView(android.widget.TextView(this).apply {
+            text = RestrictedSettingsGuide.guidanceTitle()
+            setTextColor(0xFF00C2FF.toInt())
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        card.addView(android.widget.TextView(this).apply {
+            text = RestrictedSettingsGuide.guidanceBody(featureLabel)
+            setTextColor(0xFFE5E7EB.toInt())
+            textSize = 13f
+            setPadding(0, dp(10), 0, dp(14))
+        })
+        val row = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+        row.addView(android.widget.Button(this).apply {
+            text = "Open App info"
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF00B4F0.toInt(), 0xFF7B2FF7.toInt()),
+            ).apply { cornerRadius = dp(22).toFloat() }
+            setOnClickListener {
+                RestrictedSettingsGuide.openAppInfo(this@AccessPromptActivity)
+            }
+        }, android.widget.LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(8) })
+        row.addView(android.widget.Button(this).apply {
+            text = "Done"
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF1C2250.toInt()); cornerRadius = dp(22).toFloat()
+            }
+            setOnClickListener { finish() }
+        }, android.widget.LinearLayout.LayoutParams(0, dp(44), 1f))
+        card.addView(row)
+        root.addView(card)
+        setContentView(root)
+        // Also open App info immediately so the user lands on the right screen.
+        RestrictedSettingsGuide.openAppInfo(this)
+    }
 }
+

@@ -34,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.ismartcoding.plain.MindCoreBrand
 import com.ismartcoding.plain.agent.AccessRequests
 import com.ismartcoding.plain.agent.BetterDeskAgentService
+import com.ismartcoding.plain.agent.RestrictedSettingsGuide
 
 /**
  * MindCore-Desk access assistant.
@@ -53,6 +54,7 @@ class ControlHubPermissionActivity : ComponentActivity() {
     private var queue: MutableList<AccessRequests.Feature> = mutableListOf()
     private var current: AccessRequests.Feature? = null
     private var waitingSettings = false
+    private var launchedRestrictedTarget = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var promoIndex = 0
     private var promoAnimator: Runnable? = null
@@ -315,8 +317,8 @@ class ControlHubPermissionActivity : ComponentActivity() {
             "all_files" -> ControlHubPermissionGate.allFilesIntent(this)
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName"))
             "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).also { launchedRestrictedTarget = true }
+            "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).also { launchedRestrictedTarget = true }
             else -> null
         }
         if (f.key == "screen_capture") {
@@ -335,6 +337,26 @@ class ControlHubPermissionActivity : ComponentActivity() {
         val f = current ?: return
         current = null
         val ok = forceGranted || AccessRequests.isGranted(this, f.key)
+        if (!ok && launchedRestrictedTarget && RestrictedSettingsGuide.needsRestrictedFallback(f.key)) {
+            launchedRestrictedTarget = false
+            bot(RestrictedSettingsGuide.guidanceBody(f.label))
+            setActions(
+                "Open App info" to {
+                    user("Open App info")
+                    RestrictedSettingsGuide.openAppInfo(this)
+                    // Keep this feature first in the queue so Allow can be retried after App info.
+                    if (queue.isEmpty() || queue[0] != f) queue.add(0, f)
+                    askCurrent()
+                },
+                "Not now" to {
+                    user("Not now")
+                    if (queue.isNotEmpty() && queue[0] == f) queue.removeAt(0)
+                    askCurrent()
+                },
+            )
+            return
+        }
+        launchedRestrictedTarget = false
         bot(if (ok) "✓ ${f.label} is allowed." else "${f.label} is still off. You can allow it when the admin asks again.")
         if (queue.isNotEmpty() && queue[0] == f) queue.removeAt(0)
         askCurrent()
