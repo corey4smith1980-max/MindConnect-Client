@@ -78,11 +78,11 @@
     <string name="chat_settings">Chat settings</string>
     <string name="chat_files_save_directory">Chat files save directory</string>
     <string name="default_app_directory">Default (App directory)</string>
-    <string name="local_chat_desc">Local assistant chat</string>
+    <string name="local_chat_desc">MindCore-Desk support assistant — notes and files on this phone</string>
     <string name="no_paired_devices">No paired devices</string>
     <string name="paired_devices">Paired devices</string>
     <string name="unpaired_devices">Unpaired devices</string>
-    <string name="local_chat">Local</string>
+    <string name="local_chat">Support assistant</string>
     <string name="peer_chat">Peer chat</string>
     <string name="peer_chat_reply">Reply</string>
     <string name="peer_chat_type_reply">Type a reply…</string>
@@ -215,4 +215,12 @@
     <string name="pairing_rejected">Pairing request rejected.</string>
     <string name="pairing_too_many_attempts">Too many pairing attempts. Try again in 1 minute.</string>
     <string name="pairing_waiting_for_confirmation">Allow this request in MindCore-Desk on the other device.</string>
+
+    <string name="support_chat_live_title">Support Chat live</string>
+    <string name="support_chat_live_subtitle">Support Chat live</string>
+    <string name="support_chat_live_lede">Open a device or channel to chat and reach sessions you administer. Live status updates as peers come online.</string>
+    <string name="support_chat_live_counts">%1$d devices · %2$d channels</string>
+    <string name="support_chat_section_assistant">Assistant</string>
+    <string name="support_chat_section_channels">Channels</string>
+    <string name="support_chat_section_devices">Devices &amp; sessions</string>
 </resources>
