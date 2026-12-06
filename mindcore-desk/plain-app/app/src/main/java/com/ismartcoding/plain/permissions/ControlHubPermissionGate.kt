@@ -118,12 +118,7 @@ object ControlHubPermissionGate {
         val last = prefs.getLong(KEY_LAST_REMINDER_MS, 0)
         val now = System.currentTimeMillis()
         if (now - last < REMINDER_INTERVAL_MS) return
-        prefs.edit().putLong(KEY_LAST_REMINDER_MS, now).apply()
-        val intent = Intent(context, ControlHubPermissionActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            putExtra(ControlHubPermissionActivity.EXTRA_REMINDER, true)
-        }
-        runCatching { context.startActivity(intent) }
+        // Do not open a full-screen activity. That flashed over whatever was on screen.
     }
 
     fun allFilesIntent(context: Context): Intent {

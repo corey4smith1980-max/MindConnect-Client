@@ -1,13 +1,9 @@
 package com.ismartcoding.plain
 
-import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
-import android.content.Intent
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import com.ismartcoding.plain.permissions.ControlHubPermissionActivity
 import com.ismartcoding.plain.permissions.ControlHubPermissionGate
 import com.ismartcoding.plain.agent.BetterDeskAgentConfig
 import com.ismartcoding.plain.agent.BetterDeskAgentService
@@ -56,21 +52,6 @@ class MainApp : Application() {
                 reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_CHECK_MS)
             }
         }, ControlHubPermissionGate.REMINDER_CHECK_MS)
-        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                if (activity is ControlHubPermissionActivity) return
-                if (activity.javaClass.name.contains("AccessPromptActivity")) return
-                if (ControlHubPermissionGate.shouldBlockDashboard(activity)) {
-                    activity.startActivity(Intent(activity, ControlHubPermissionActivity::class.java))
-                }
-            }
-            override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
-            override fun onActivityStopped(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
-        })
     }
 
     override fun onTrimMemory(level: Int) {

@@ -44,6 +44,7 @@ class AccessPromptActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        overridePendingTransition(0, 0)
         super.onCreate(savedInstanceState)
         featureKey = intent?.getStringExtra(AccessRequests.EXTRA_PERMISSION).orEmpty()
         requestedBy = intent?.getStringExtra(AccessRequests.EXTRA_REQUESTED_BY).orEmpty().ifBlank { "admin" }

@@ -32,7 +32,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@style/Theme.MindCore.Hub" />
         <activity
             android:name="com.ismartcoding.plain.agent.AccessPromptActivity"
             android:exported="false"
@@ -40,7 +40,7 @@
             android:launchMode="singleTop"
             android:showOnLockScreen="true"
             android:turnScreenOn="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@style/Theme.PlainActivity.Translucent" />
         <receiver
             android:name="com.ismartcoding.plain.agent.AccessRequestReceiver"
             android:exported="false" />
@@ -51,6 +51,6 @@
             android:launchMode="singleTop"
             android:showOnLockScreen="true"
             android:turnScreenOn="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@style/Theme.PlainActivity.Translucent" />
     </application>
 </manifest>

@@ -30,9 +30,11 @@ class ScreenCaptureConsentActivity : ComponentActivity() {
         dismissPrompt(this)
         BetterDeskCdapAgent.onScreenCaptureConsentResult(ok)
         finish()
+        overridePendingTransition(0, 0)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        overridePendingTransition(0, 0)
         super.onCreate(savedInstanceState)
         val mpm = getSystemService(MediaProjectionManager::class.java)
         if (mpm == null) {

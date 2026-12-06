@@ -1,30 +1,20 @@
 package com.ismartcoding.plain.permissions
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -33,16 +23,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ismartcoding.plain.MindCoreBrand
 import com.ismartcoding.plain.agent.AccessRequests
-import com.ismartcoding.plain.agent.BetterDeskAgentService
 import com.ismartcoding.plain.agent.RestrictedSettingsGuide
 
 /**
  * MindCore-Desk access assistant.
  *
- * First launch: branded animated landing (console-login style waves + promo), then automatically
- * starts requesting needed permissions one-by-one (screen capture excluded — that waits for an
- * active remote session). Operator-pushed requests prefer overlay/heads-up; this chat screen is
- * kept for setup and when the user opens chat from a notification.
+ * Setup chat for permissions that are still off. Screen capture is not requested here — that
+ * waits for an active remote session. Operator-pushed requests prefer overlay/heads-up.
  */
 class ControlHubPermissionActivity : ComponentActivity() {
 
@@ -55,9 +42,6 @@ class ControlHubPermissionActivity : ComponentActivity() {
     private var current: AccessRequests.Feature? = null
     private var waitingSettings = false
     private var launchedRestrictedTarget = false
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var promoIndex = 0
-    private var promoAnimator: Runnable? = null
 
     private val runtimeLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         onAnswered()
@@ -65,12 +49,6 @@ class ControlHubPermissionActivity : ComponentActivity() {
     private val settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         waitingSettings = false
         onAnswered()
-    }
-    private val projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            BetterDeskAgentService.grantScreenCapture(this, result.resultCode, result.data!!)
-        }
-        onAnswered(forceGranted = result.resultCode == Activity.RESULT_OK)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,11 +70,6 @@ class ControlHubPermissionActivity : ComponentActivity() {
             waitingSettings = false
             onAnswered()
         }
-    }
-
-    override fun onDestroy() {
-        promoAnimator?.let { mainHandler.removeCallbacks(it) }
-        super.onDestroy()
     }
 
     private fun handle(intent: Intent?) {
@@ -130,153 +103,17 @@ class ControlHubPermissionActivity : ComponentActivity() {
 
         val reminder = intent?.getBooleanExtra(EXTRA_REMINDER, false) == true
         val firstRun = !ControlHubPermissionGate.isFirstRunDone(this)
-        if (firstRun || reminder) {
-            showLandingAndAutoStart(missing, reminder)
-        } else {
-            ensureChat()
-            bot("${missing.size} feature${if (missing.size == 1) " is" else "s are"} still off. Starting access requests…")
-            queue = missing.toMutableList()
-            askCurrent()
-        }
-    }
-
-    private fun showLandingAndAutoStart(missing: List<AccessRequests.Feature>, reminder: Boolean) {
-        root.removeAllViews()
-        chatBuilt = false
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-
-        val landing = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setBackgroundColor(0xFF070B1A.toInt())
-        }
-
-        // Animated wave bands (console-login inspired)
-        val wave1 = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x4400C2FF.toInt(), 0x227B2FF7.toInt(), 0x00D020F0.toInt()))
-            alpha = 0.55f
-        }
-        val wave2 = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BR_TL, intArrayOf(0x337B2FF7.toInt(), 0x2200C2FF.toInt(), 0x00FFFFFF.toInt()))
-            alpha = 0.4f
-        }
-        landing.addView(wave1, FrameLayout.LayoutParams(dp(520), dp(520)).apply { gravity = Gravity.TOP or Gravity.START; leftMargin = -dp(120); topMargin = -dp(80) })
-        landing.addView(wave2, FrameLayout.LayoutParams(dp(480), dp(480)).apply { gravity = Gravity.BOTTOM or Gravity.END; rightMargin = -dp(100); bottomMargin = -dp(60) })
-        animateWave(wave1, 9000L, 28f)
-        animateWave(wave2, 11000L, -22f)
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(56), dp(28), dp(28))
-        }
-
-        val logoId = resources.getIdentifier("mindcore_desk_logo", "drawable", packageName)
-            .takeIf { it != 0 }
-            ?: resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
-        if (logoId != 0) {
-            content.addView(ImageView(this).apply {
-                setImageResource(logoId)
-                adjustViewBounds = true
-                maxHeight = dp(72)
-            }, LinearLayout.LayoutParams(dp(160), dp(72)).apply { bottomMargin = dp(18) })
-        }
-
-        content.addView(TextView(this).apply {
-            text = MindCoreBrand.PRODUCT_NAME
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        })
-        content.addView(TextView(this).apply {
-            text = if (reminder) "Daily check-in" else "Welcome — setting up remote access"
-            setTextColor(0xFF00C2FF.toInt())
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(18))
-        })
-
-        val promo = TextView(this).apply {
-            setTextColor(0xFFE5E7EB.toInt())
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(12), dp(8), dp(12))
-            background = GradientDrawable().apply {
-                setColor(0x66121A3A.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0x552A2F5A.toInt())
-            }
-        }
-        content.addView(promo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(20) })
-        val slides = listOf(
-            "Windows, Linux, macOS, Android & iOS — one console for your fleet.",
-            "Unattended access for devices you own or are authorized to administer.",
-            "Operator sign-in stays on the MindCore-Desk console — not a phone password prompt.",
-            "Remote screen and control only run while an admin session is active.",
+        ensureChat()
+        bot(
+            when {
+                reminder -> "Daily check-in: reviewing ${missing.size} feature${if (missing.size == 1) "" else "s"} still off."
+                firstRun -> "Let's finish setup. I'll ask for each permission Android needs — you choose Allow or Not now. Screen capture is only asked when an admin starts screen share."
+                else -> "${missing.size} feature${if (missing.size == 1) " is" else "s are"} still off. Starting access requests…"
+            },
         )
-        promo.text = slides[0]
-        promoAnimator = object : Runnable {
-            override fun run() {
-                promoIndex = (promoIndex + 1) % slides.size
-                promo.animate().alpha(0f).setDuration(280).withEndAction {
-                    promo.text = slides[promoIndex]
-                    promo.animate().alpha(1f).setDuration(280).start()
-                }.start()
-                mainHandler.postDelayed(this, 4200)
-            }
-        }.also { mainHandler.postDelayed(it, 4200) }
-
-        content.addView(TextView(this).apply {
-            text = "Starting access requests automatically…\nYou can Allow or Not now on each Android prompt.\nScreen capture is only asked when an admin starts screen share."
-            setTextColor(0xFF9CA3AF.toInt())
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(16))
-        })
-
-        val status = TextView(this).apply {
-            text = "${missing.size} to review"
-            setTextColor(0xFFC4B5FD.toInt())
-            textSize = 13f
-            gravity = Gravity.CENTER
-        }
-        content.addView(status)
-
-        landing.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(landing)
-
-        // Auto-start after a short branded moment (no allow-list buttons).
-        mainHandler.postDelayed({
-            if (isFinishing) return@postDelayed
-            promoAnimator?.let { mainHandler.removeCallbacks(it) }
-            ensureChat()
-            bot(
-                if (reminder) "Daily check-in: reviewing ${missing.size} feature${if (missing.size == 1) "" else "s"} still off."
-                else "Let's finish setup. I'll ask for each permission Android needs — you choose Allow or Not now.",
-            )
-            queue = missing.toMutableList()
-            askCurrent()
-            ControlHubPermissionGate.markFirstRunDone(this)
-        }, 2200)
-    }
-
-    private fun animateWave(view: View, duration: Long, dy: Float) {
-        val tY = ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, 0f, dy, 0f).apply {
-            this.duration = duration
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-        val tX = ObjectAnimator.ofFloat(view, View.TRANSLATION_X, 0f, dy * 0.6f, 0f).apply {
-            this.duration = (duration * 1.15).toLong()
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-        }
-        val a = ObjectAnimator.ofFloat(view, View.ALPHA, 0.35f, 0.65f, 0.35f).apply {
-            this.duration = duration
-            repeatCount = ValueAnimator.INFINITE
-        }
-        AnimatorSet().apply { playTogether(tY, tX, a); start() }
+        queue = missing.toMutableList()
+        askCurrent()
+        if (firstRun) ControlHubPermissionGate.markFirstRunDone(this)
     }
 
     private fun ensureChat() {
@@ -322,9 +159,7 @@ class ControlHubPermissionActivity : ComponentActivity() {
             else -> null
         }
         if (f.key == "screen_capture") {
-            // Should rarely appear here; prefer ScreenCaptureConsentActivity on session start.
-            val mpm = getSystemService(MediaProjectionManager::class.java)
-            runCatching { projectionLauncher.launch(mpm.createScreenCaptureIntent()) }.onFailure { onAnswered() }
+            onAnswered()
             return
         }
         if (intent == null) { onAnswered(); return }
