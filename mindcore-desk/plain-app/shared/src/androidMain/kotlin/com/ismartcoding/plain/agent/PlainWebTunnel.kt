@@ -42,9 +42,10 @@ import java.util.concurrent.TimeUnit
  *
  * The console asks for it with the CDAP command widget `plainweb_tunnel` ({url, ticket}). The phone then opens ONE
  * WebSocket to the MindCore-Desk server and relays the console's Plain web window to this app's own Plain HTTP
- * server on 127.0.0.1 (GraphQL, /auth, /fs, /upload, /screen ...). Plain's normal web login (approve on the phone or
- * password) and its request encryption stay in force; this class only moves bytes. Local-app credentials are never
- * forwarded (Authorization/Cookie/Origin are stripped), so tunneled requests are treated as ordinary web clients.
+ * server on 127.0.0.1 (GraphQL, /auth, /fs, /upload, /screen ...). Operator auth is enforced by the MindCore-Desk
+ * console session that opened the tunnel. Browser Cookie/Origin from the console are stripped; the phone injects
+ * its Local runtime Bearer so the Plain HTTP server treats the console as an already-authorized local client
+ * (unattended — no phone password / approve prompt).
  *
  * Frames: JSON text for control, binary = [kind:u8][streamId:u32 BE][payload].
  *
@@ -113,6 +114,8 @@ object PlainWebTunnel {
 
     @Volatile
     private var current: Session? = null
+
+    fun isOpen(): Boolean = current != null
 
     /** Validates the target and (re)opens the tunnel. Returns "ok" or an error string for the CDAP response. */
     fun open(context: Context, url: String, ticket: String): String {
@@ -318,6 +321,19 @@ object PlainWebTunnel {
                     ?: throw IllegalArgumentException("Invalid path")
                 val hb = Headers.Builder()
                 p.headers.forEach { (k, v) -> if (k !in STRIP_REQ) runCatching { hb.addUnsafeNonAscii(k, v) } }
+                // Unattended Local privilege for console-opened tunnel (operator already signed into MindCore-Desk).
+                runCatching {
+                    val bearer = com.ismartcoding.plain.rust.RustRuntime.authBearer()
+                    if (!bearer.isNullOrBlank()) {
+                        hb.removeAll("Authorization")
+                        hb.add("Authorization", "Bearer $bearer")
+                        val cid = Prefs.clientId.value
+                        if (cid.isNotBlank()) {
+                            hb.removeAll("c-id")
+                            hb.add("c-id", cid)
+                        }
+                    }
+                }
                 val bytes = p.body.toByteArray()
                 val needsBody = p.method in setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
                 val permitsBody = p.method !in setOf("GET", "HEAD")

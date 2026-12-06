@@ -878,6 +878,11 @@ object BetterDeskCdapAgent {
 
         pendingDesktop = request
         lastConsentResult = null
+        // Screen capture only for an active session — never at app open. Accessibility is needed for control.
+        if (!PlainAccessibilityService.isEnabled(context)) {
+            LogCat.w("desktop_start: accessibility not enabled; screen may work but remote input will not")
+            runCatching { AccessRequests.request(context, "accessibility", "remote screen") }
+        }
         ScreenCaptureConsentActivity.prompt(context)
         consentWaitJob?.cancel()
         consentWaitJob = scope.launch {
