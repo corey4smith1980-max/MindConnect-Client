@@ -77,6 +77,7 @@ fun UpdateBanner(updateVM: UpdateViewModel) {
 
         downloadFailed -> {
             DownloadFailedBanner(
+                reason = updateVM.downloadError.value,
                 onGitHub = { WebHelper.open(GITHUB_RELEASES_URL) },
                 onRetry = {
                     AppUpdateDownloads.start()
@@ -163,12 +164,14 @@ private fun DownloadCompleteBanner(
 
 @Composable
 private fun DownloadFailedBanner(
+    reason: String,
     onGitHub: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     PBanner(
         title = stringResource(Res.string.download_update_failed),
+        desc = reason.ifBlank { stringResource(Res.string.download_update_failed) },
         backgroundColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         icon = UiRes.drawable.ui_drawable_lightbulb,

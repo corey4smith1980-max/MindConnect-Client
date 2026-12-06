@@ -42,9 +42,9 @@ android {
                 else -> 0
             }
 
-        val vCode = 730
+        val vCode = 732
         versionCode = vCode - singleAbiNum
-        versionName = "4.0.8"
+        versionName = "4.0.9"
 
         val bdIdServer = providers.gradleProperty("BETTERDESK_ID_SERVER").orElse("104.207.90.103").get()
         val bdIdPort = providers.gradleProperty("BETTERDESK_ID_PORT").orElse("21116").get().toInt()
@@ -367,6 +367,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     androidTestImplementation(libs.tink.android)
 

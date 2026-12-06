@@ -1,17 +1,27 @@
 package com.ismartcoding.plain
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.ismartcoding.plain.permissions.ControlHubPermissionGate
 import com.ismartcoding.plain.agent.BetterDeskAgentConfig
 import com.ismartcoding.plain.agent.BetterDeskAgentService
+import com.ismartcoding.plain.features.settings.MindCoreUpdateChecks
 import com.ismartcoding.plain.platform.media.clearImageMemoryCache
+import com.ismartcoding.plain.update.MindCoreUpdateWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
 class MainApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -45,6 +55,19 @@ class MainApp : Application() {
             lanOptionEnabled = BuildConfig.BETTERDESK_LAN_OPTION,
         )
         BetterDeskAgentService.start(this)
+        scheduleUpdateChecks()
+        appScope.launch { runCatching { MindCoreUpdateChecks.poll() } }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                appScope.launch { runCatching { MindCoreUpdateChecks.poll() } }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
         val reminderHandler = Handler(Looper.getMainLooper())
         reminderHandler.postDelayed(object : Runnable {
             override fun run() {
@@ -52,6 +75,17 @@ class MainApp : Application() {
                 reminderHandler.postDelayed(this, ControlHubPermissionGate.REMINDER_CHECK_MS)
             }
         }, ControlHubPermissionGate.REMINDER_CHECK_MS)
+    }
+
+    private fun scheduleUpdateChecks() {
+        val request = PeriodicWorkRequestBuilder<MindCoreUpdateWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "mindcore-update-poll",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
+        )
     }
 
     override fun onTrimMemory(level: Int) {
