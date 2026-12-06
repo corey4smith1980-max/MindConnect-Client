@@ -69,7 +69,7 @@ MindCore-Desk is also a capable standalone app — not just a server:
 
 ## Buy me a coffee :coffee:
 
-MindCore-Desk is developed by **IAM (Corey)**. Support is accepted in USD stablecoins only:
+MindCore-Desk is developed by **INGOD**. Support is accepted in USD stablecoins only:
 USDT, USDC, DAI, FDUSD and PYUSD. Wallet addresses are shown in the app (Settings > Buy me a coffee)
 and are configured in `shared/src/commonMain/kotlin/com/ismartcoding/plain/MindCoreBrand.kt`.
 

@@ -68,7 +68,7 @@ fun StablecoinCoffeeDialog(onDismiss: () -> Unit) {
     AlertDialog(
         containerColor = MaterialTheme.colorScheme.dialogSheetBackground,
         onDismissRequest = onDismiss,
-        title = { Text("Buy IAM a coffee") },
+        title = { Text("Buy INGOD a coffee") },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),

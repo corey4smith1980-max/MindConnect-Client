@@ -7,7 +7,7 @@
       </div>
 
       <p class="version">{{ $t('version') }} {{ version }}</p>
-      <p class="credits">MindCore-Desk · Developed by IAM (Corey) · <a href="https://mindcore.network" target="_blank" rel="noopener">mindcore.network</a></p>
+      <p class="credits">MindCore-Desk · Developed by INGOD · <a href="https://mindcore.network" target="_blank" rel="noopener">mindcore.network</a></p>
 
       <transition name="fade">
         <div v-if="status" class="status" :class="statusClass">

@@ -143,7 +143,7 @@ fun SettingsPage(navController: NavHostController, updateViewModel: UpdateViewMo
                         )
                         PListItem(
                             title = "Developer",
-                            value = "${MindCoreBrand.DEVELOPER_NICKNAME} (${MindCoreBrand.DEVELOPER_NAME})",
+                            value = MindCoreBrand.DEVELOPER_NAME,
                         )
                         PListItem(
                             modifier = Modifier.clickable { WebHelper.open(MindCoreBrand.WEBSITE) },

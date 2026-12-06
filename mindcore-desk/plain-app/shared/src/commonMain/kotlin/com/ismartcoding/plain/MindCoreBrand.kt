@@ -11,10 +11,10 @@ object MindCoreBrand {
     const val WEBSITE = "https://mindcore.network"
     const val SUPPORT_EMAIL = "support@mindcore.network"
 
-    /** Shown in Settings > About. Only the owner (Corey, nickname IAM) is credited. */
-    const val DEVELOPER_NAME = "Corey"
-    const val DEVELOPER_NICKNAME = "IAM"
-    const val CREDITS_LINE = "Developed by IAM (Corey) for MindCore-Desk"
+    /** Shown in Settings > About. Personal developer credit only; the org stays MindCore. */
+    const val DEVELOPER_NAME = "INGOD"
+    const val DEVELOPER_NICKNAME = "INGOD"
+    const val CREDITS_LINE = "Developed by INGOD for MindCore-Desk"
 
     data class StablecoinWallet(
         val symbol: String,
