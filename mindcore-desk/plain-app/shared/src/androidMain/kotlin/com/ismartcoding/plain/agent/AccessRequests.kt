@@ -334,4 +334,26 @@ object AccessRequests {
     fun dismissNotification(ctx: Context) {
         runCatching { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
+
+    /** Settings screen for a non-runtime feature. Screen capture is intentionally absent. */
+    fun settingsIntent(context: Context, key: String): Intent? = when (key) {
+        "all_files" -> allFilesSettingsIntent(context)
+        "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:${context.packageName}"))
+        "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        else -> null
+    }
+
+    private fun allFilesSettingsIntent(context: Context): Intent {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+            } catch (_: Exception) {
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        }
+    }
 }

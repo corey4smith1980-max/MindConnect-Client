@@ -1,0 +1,232 @@
+package com.ismartcoding.plain.ui.onboarding
+
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ismartcoding.plain.MindCoreBrand
+import com.ismartcoding.plain.agent.AccessRequests
+import kotlinx.coroutines.delay
+
+private const val PREFS = "control_hub_permissions"
+private const val KEY_FIRST_RUN_DONE = "first_run_sequence_done"
+
+private val slides = listOf(
+    "Windows, Linux, macOS, Android & iOS — one console for your fleet.",
+    "Unattended access for devices you own or are authorized to administer.",
+    "Operator sign-in stays on the MindCore-Desk console — not a phone password prompt.",
+    "Remote screen and control only run while an admin session is active.",
+)
+
+private class PermissionQueue {
+    val items = mutableListOf<AccessRequests.Feature>()
+    var index = 0
+    var launchRuntime: (Array<String>) -> Unit = {}
+    var launchSettings: (Intent) -> Unit = {}
+
+    fun advance(from: Int) {
+        var i = from
+        while (i < items.size) {
+            index = i
+            val feature = items[i]
+            if (feature.key != "screen_capture" && feature.runtime.isNotEmpty()) {
+                if (runCatching { launchRuntime(feature.runtime.toTypedArray()) }.isSuccess) return
+            } else if (feature.key != "screen_capture") {
+                val intent = AccessRequests.settingsIntent(itemsContext, feature.key)
+                if (intent != null && runCatching { launchSettings(intent) }.isSuccess) return
+            }
+            i++
+        }
+    }
+
+    lateinit var itemsContext: Context
+}
+
+@Composable
+actual fun MindCorePostInstallLanding() {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val queue = remember {
+        PermissionQueue().also { it.itemsContext = appContext }
+    }
+    val runtimeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { queue.advance(queue.index + 1) }
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { queue.advance(queue.index + 1) }
+    queue.launchRuntime = { runtimeLauncher.launch(it) }
+    queue.launchSettings = { settingsLauncher.launch(it) }
+
+    var visible by remember { mutableStateOf(false) }
+    var pendingCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(appContext) {
+        if (isLandingDone(appContext)) return@LaunchedEffect
+        val missing = AccessRequests.setupMissing(appContext).filter { it.key != "screen_capture" }
+        if (missing.isEmpty()) {
+            markLandingDone(appContext)
+            return@LaunchedEffect
+        }
+        pendingCount = missing.size
+        // The first frame is the normal app, same color as the splash. This welcome
+        // is the next frame, inside that window — not a splash or a second activity.
+        visible = true
+        delay(2200)
+        visible = false
+        markLandingDone(appContext)
+        queue.items.clear()
+        queue.items.addAll(missing)
+        queue.advance(0)
+    }
+
+    if (visible) LandingBody(pendingCount)
+}
+
+@Composable
+private fun LandingBody(missingCount: Int) {
+    val drift = rememberInfiniteTransition(label = "landing")
+    val wave by drift.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "wave",
+    )
+    var promo by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(4200)
+            promo = (promo + 1) % slides.size
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF070B1A)),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 24.dp)
+                .size(280.dp)
+                .graphicsLayer {
+                    translationX = -48.dp.toPx() + wave * 36.dp.toPx()
+                    translationY = wave * 28.dp.toPx()
+                }
+                .background(
+                    Brush.linearGradient(listOf(Color(0x6600C2FF), Color(0x227B2FF7), Color.Transparent)),
+                    RoundedCornerShape(percent = 50),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(260.dp)
+                .graphicsLayer {
+                    translationX = wave * -24.dp.toPx()
+                    translationY = 20.dp.toPx() - wave * 22.dp.toPx()
+                }
+                .background(
+                    Brush.linearGradient(listOf(Color(0x447B2FF7), Color(0x2200C2FF), Color.Transparent)),
+                    RoundedCornerShape(percent = 50),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(36.dp))
+            Text(
+                text = MindCoreBrand.PRODUCT_NAME,
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "Welcome — setting up remote access",
+                color = Color(0xFF00C2FF),
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
+            )
+            Crossfade(targetState = promo, animationSpec = tween(280), label = "promo") { index ->
+                Text(
+                    text = slides[index],
+                    color = Color(0xFFE5E7EB),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0x66121A3A), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+            }
+            Text(
+                text = "Starting access requests automatically.\nYou can Allow or Not now on each Android prompt.\nScreen capture is only asked when an admin starts screen share.",
+                color = Color(0xFF9CA3AF),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = "$missingCount to review",
+                color = Color(0xFFC4B5FD),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+private fun isLandingDone(context: Context): Boolean {
+    return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FIRST_RUN_DONE, false)
+}
+
+private fun markLandingDone(context: Context) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putBoolean(KEY_FIRST_RUN_DONE, true)
+        .apply()
+}
