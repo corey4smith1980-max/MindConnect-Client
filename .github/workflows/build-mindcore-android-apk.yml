@@ -9,7 +9,7 @@ name: Build MindCore-Desk Android Agent APK
 
 on:
   push:
-    branches: [mindcore-android]
+    branches: [mindcore-android, mindcore-plainweb-tunnel]
     paths:
       - 'mindcore-desk/**'
       - '.github/workflows/build-mindcore-android-apk.yml'
@@ -191,6 +191,8 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release (triggers portal auto-sync)
+        # Feature branches only produce the workflow artifact; releases/portal updates come from mindcore-android.
+        if: github.ref == 'refs/heads/mindcore-android'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mindcore-desk-v${{ env.APK_VERSION }}-r${{ github.run_number }}
@@ -208,6 +210,8 @@ jobs:
           generate_release_notes: false
 
       - name: Notify MindCore portal (optional publish token)
+        # Feature branches only produce the workflow artifact; releases/portal updates come from mindcore-android.
+        if: github.ref == 'refs/heads/mindcore-android'
         continue-on-error: true
         env:
           MINDCORE_PUBLISH_TOKEN: ${{ secrets.MINDCORE_PUBLISH_TOKEN }}

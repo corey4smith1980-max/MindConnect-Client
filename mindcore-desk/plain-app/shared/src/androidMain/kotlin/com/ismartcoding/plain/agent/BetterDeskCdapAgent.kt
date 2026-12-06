@@ -706,6 +706,13 @@ object BetterDeskCdapAgent {
                     put("group", "PlainApp")
                     put("value", "ready")
                 })
+                add(buildJsonObject {
+                    put("id", "plainweb_tunnel")
+                    put("type", "text")
+                    put("label", "MindCore-Desk Web App Tunnel")
+                    put("group", "PlainApp")
+                    put("value", "ready")
+                })
             })
         }
         sendEnvelope(ws, "register", buildJsonObject { put("manifest", manifest) })
@@ -773,6 +780,18 @@ object BetterDeskCdapAgent {
                     put("command_id", commandId)
                     put("status", "ok")
                     put("result", resultObj)
+                })
+                return
+            }
+
+            "plainweb_tunnel" -> {
+                val url = cmdValue?.get("url")?.jsonPrimitive?.content.orEmpty()
+                val ticket = cmdValue?.get("ticket")?.jsonPrimitive?.content.orEmpty()
+                val outcome = runCatching { PlainWebTunnel.open(context, url, ticket) }.getOrElse { it.message ?: "error" }
+                sendEnvelope(ws, "command_response", buildJsonObject {
+                    put("command_id", commandId)
+                    put("status", if (outcome == "ok") "ok" else "error")
+                    if (outcome != "ok") put("error_message", outcome)
                 })
                 return
             }
