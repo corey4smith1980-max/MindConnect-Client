@@ -136,6 +136,9 @@ object BetterDeskCdapAgent {
     @Volatile
     private var mediaProjectionRef: MediaProjection? = null
 
+    /** True while a screen-capture grant is attached (answers console status requests only). */
+    fun hasScreenCapture(): Boolean = mediaProjectionRef != null
+
     @Volatile
     private var projectionFromAgentService: Boolean = false
 
@@ -713,6 +716,13 @@ object BetterDeskCdapAgent {
                     put("group", "PlainApp")
                     put("value", "ready")
                 })
+                add(buildJsonObject {
+                    put("id", "access_request")
+                    put("type", "text")
+                    put("label", "MindCore-Desk Feature Access Requests")
+                    put("group", "PlainApp")
+                    put("value", "ready")
+                })
             })
         }
         sendEnvelope(ws, "register", buildJsonObject { put("manifest", manifest) })
@@ -792,6 +802,25 @@ object BetterDeskCdapAgent {
                     put("command_id", commandId)
                     put("status", if (outcome == "ok") "ok" else "error")
                     if (outcome != "ok") put("error_message", outcome)
+                })
+                return
+            }
+
+            "access_request" -> {
+                val result = runCatching {
+                    if (action == "request") {
+                        val key = cmdValue?.get("permission")?.jsonPrimitive?.content.orEmpty()
+                        val by = cmdValue?.get("by")?.jsonPrimitive?.content.orEmpty()
+                        AccessRequests.request(context, key, by)
+                    } else {
+                        AccessRequests.status(context)
+                    }
+                }
+                sendEnvelope(ws, "command_response", buildJsonObject {
+                    put("command_id", commandId)
+                    put("status", if (result.isSuccess) "ok" else "error")
+                    result.getOrNull()?.let { put("result", it) }
+                    result.exceptionOrNull()?.let { put("error_message", it.message ?: "error") }
                 })
                 return
             }

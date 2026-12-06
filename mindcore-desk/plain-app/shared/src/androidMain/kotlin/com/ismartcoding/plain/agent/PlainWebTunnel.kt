@@ -47,6 +47,13 @@ import java.util.concurrent.TimeUnit
  * forwarded (Authorization/Cookie/Origin are stripped), so tunneled requests are treated as ordinary web clients.
  *
  * Frames: JSON text for control, binary = [kind:u8][streamId:u32 BE][payload].
+ *
+ * STRICT ONE-WAY: the phone only listens and answers. It never sends a request to the server, never opens a
+ * stream of its own and never reads anything from the server or from other devices. Everything it sends is an
+ * answer (hello, res, res_end, err, ws_opened, ws_close, response/WS frames) to a stream the console opened, and
+ * every request it serves goes ONLY to this app's own server on 127.0.0.1. The server enforces the same rule and
+ * drops the tunnel on any phone-initiated message. The tunnel only exists while a console window uses it and
+ * closes itself after IDLE_CLOSE_MS without console requests.
  */
 object PlainWebTunnel {
     private const val TAG = "PlainWebTunnel"
@@ -57,6 +64,21 @@ object PlainWebTunnel {
     private const val CHUNK = 64 * 1024
     private const val WINDOW = 2L * 1024 * 1024
     private const val MAX_REQ_BODY = 128 * 1024 * 1024
+    private const val IDLE_CLOSE_MS = 10L * 60 * 1000
+    /** The only control messages the phone may send: answers. */
+    private val PHONE_OUT = setOf("hello", "res", "res_end", "err", "ws_opened", "ws_close")
+    /** The only control messages the phone accepts: console instructions. */
+    private val CONSOLE_IN = setOf("req", "req_end", "cancel", "ack", "ws_open", "ws_close")
+
+    /** A console request path: must be a plain absolute path on this app's own local server. */
+    private fun safeLocalPath(path: String): String? {
+        if (!path.startsWith("/") || path.startsWith("//")) return null
+        if (path.contains('\\') || path.any { it.isISOControl() }) return null
+        // Re-parse: the resolved target must still be this app's own loopback server.
+        val u = "http://127.0.0.1:8080$path".toHttpUrlOrNull() ?: return null
+        if (u.host != "127.0.0.1") return null
+        return path
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
@@ -152,11 +174,21 @@ object PlainWebTunnel {
     private class Session(val ctx: Context, val url: String) : WebSocketListener() {
         @Volatile var ws: WebSocket? = null
         @Volatile var closed = false
+        @Volatile var lastConsoleActivity = System.currentTimeMillis()
         val reqs = ConcurrentHashMap<Int, PendingReq>()
         val socks = ConcurrentHashMap<Int, WebSocket>()
 
         fun start() {
             ws = tunnelClient.newWebSocket(Request.Builder().url(url).build(), this)
+            scope.launch {
+                while (!closed) {
+                    delay(30_000)
+                    if (!closed && reqs.isEmpty() && socks.isEmpty() && System.currentTimeMillis() - lastConsoleActivity > IDLE_CLOSE_MS) {
+                        LogCat.d("$TAG: no console requests for a while, closing tunnel")
+                        close("idle")
+                    }
+                }
+            }
         }
 
         fun close(reason: String) {
@@ -176,6 +208,14 @@ object PlainWebTunnel {
         fun port(): Int = Prefs.httpPort.value.takeIf { it in 1..65535 } ?: 8080
 
         private fun sendJson(obj: JsonObject) {
+            val t = obj["t"]?.jsonPrimitive?.contentOrNull
+            if (t == null || t !in PHONE_OUT) {
+                LogCat.e("$TAG: one-way policy: refusing to send '$t'")
+                return
+            }
+            val id = obj["id"]?.jsonPrimitive?.intOrNull
+            // Answers only for streams the console opened and that are still alive (hello has no stream).
+            if (t != "hello" && (id == null || id <= 0)) return
             ws?.send(obj.toString())
         }
 
@@ -217,16 +257,24 @@ object PlainWebTunnel {
         override fun onMessage(webSocket: WebSocket, text: String) {
             val msg = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
             val t = msg["t"]?.jsonPrimitive?.contentOrNull ?: return
+            if (t !in CONSOLE_IN) return
             val id = msg["id"]?.jsonPrimitive?.intOrNull ?: 0
+            if (id <= 0) return
+            lastConsoleActivity = System.currentTimeMillis()
             when (t) {
                 "req" -> {
                     val headers = (msg["headers"] as? JsonObject)?.mapNotNull { (k, v) ->
                         val value = (v as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
                         k.lowercase() to value
                     }?.toMap() ?: emptyMap()
+                    val path = safeLocalPath(msg["path"]?.jsonPrimitive?.contentOrNull ?: "/")
+                    if (path == null || reqs.containsKey(id)) {
+                        sendJson(buildJsonObject { put("t", "err"); put("id", id); put("message", "Refused request path") })
+                        return
+                    }
                     reqs[id] = PendingReq(
                         method = msg["method"]?.jsonPrimitive?.contentOrNull?.uppercase() ?: "GET",
-                        path = msg["path"]?.jsonPrimitive?.contentOrNull ?: "/",
+                        path = path,
                         headers = headers,
                     )
                 }
@@ -244,6 +292,7 @@ object PlainWebTunnel {
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             if (bytes.size < 5) return
+            lastConsoleActivity = System.currentTimeMillis()
             val arr = bytes.toByteArray()
             val kind = arr[0].toInt() and 0xff
             val id = ((arr[1].toInt() and 0xff) shl 24) or ((arr[2].toInt() and 0xff) shl 16) or
@@ -317,9 +366,13 @@ object PlainWebTunnel {
         }
 
         private fun openLocalWs(id: Int, msg: JsonObject) {
-            val path = msg["path"]?.jsonPrimitive?.contentOrNull ?: "/"
+            val path = safeLocalPath(msg["path"]?.jsonPrimitive?.contentOrNull ?: "/")
+            if (path == null || socks.containsKey(id)) {
+                sendJson(buildJsonObject { put("t", "ws_close"); put("id", id); put("code", 1008); put("reason", "Refused path") })
+                return
+            }
             val headers = msg["headers"] as? JsonObject
-            val rb = Request.Builder().url("http://127.0.0.1:${port()}${if (path.startsWith("/")) path else "/$path"}")
+            val rb = Request.Builder().url("http://127.0.0.1:${port()}$path")
             (headers?.get("sec-websocket-protocol") as? JsonPrimitive)?.contentOrNull?.let { rb.header("Sec-WebSocket-Protocol", it) }
             (headers?.get("user-agent") as? JsonPrimitive)?.contentOrNull?.let { rb.header("User-Agent", it) }
             localWs.newWebSocket(rb.build(), object : WebSocketListener() {
