@@ -120,6 +120,105 @@ fn apply_agent_profile() {
     }
 }
 
+/// MindCore-Desk 1.5.2: web-assigned permanent password (developer credit: Ouwatobi (IAM)).
+///
+/// The admin web app generates and stores one strong password per device. The agent
+/// fetches it over HTTPS, authenticating with an ed25519 signature made by this device's
+/// own key (the public half is what the device registered with the ID server), and
+/// applies it as the permanent password. Nothing is set or shown on the PC. Polls every
+/// 30 s so a Regenerate in the web app reaches the agent quickly.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn start_assigned_password_sync() {
+    if !is_agent_build() {
+        return;
+    }
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut applied_version = String::new();
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        loop {
+            match fetch_assigned_password() {
+                Ok((password, version)) => {
+                    if !password.is_empty()
+                        && (applied_version.is_empty() || version != applied_version)
+                    {
+                        if Config::set_permanent_password(&password) {
+                            hbb_common::log::info!(
+                                "MindCore-Desk: applied web-assigned device password ({})",
+                                version
+                            );
+                            applied_version = version;
+                        } else {
+                            hbb_common::log::warn!(
+                                "MindCore-Desk: web-assigned device password was not applied"
+                            );
+                        }
+                    }
+                }
+                Err(err) => {
+                    hbb_common::log::debug!("MindCore-Desk: assigned password fetch failed: {}", err);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        }
+    });
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn fetch_assigned_password() -> hbb_common::ResultType<(String, String)> {
+    use hbb_common::sodiumoxide::crypto::sign;
+    let id = Config::get_id();
+    if id.is_empty() {
+        hbb_common::bail!("no device id yet");
+    }
+    let (sk, _pk) = Config::get_key_pair();
+    let sk = match sign::SecretKey::from_slice(&sk) {
+        Some(sk) => sk,
+        None => hbb_common::bail!("device key not ready"),
+    };
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    let msg = format!("mindcore-assigned-pw:v1:{}:{}", id, ts);
+    let signed = sign::sign(msg.as_bytes(), &sk);
+    if signed.len() < 64 {
+        hbb_common::bail!("sign failed");
+    }
+    let sig = crate::common::encode64(&signed[..64])
+        .replace('+', "-")
+        .replace('/', "_")
+        .replace('=', "");
+    let url = format!(
+        "https://{}/api/agent/mindcore/assigned-password?id={}&ts={}&sig={}",
+        FALLBACK_HOST, id, ts, sig
+    );
+    let client = crate::hbbs_http::create_http_client_with_url(&url);
+    let resp = client
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()?;
+    let status = resp.status();
+    let body = resp.text()?;
+    if !status.is_success() {
+        hbb_common::bail!("HTTP {}", status);
+    }
+    let v: serde_json::Value = serde_json::from_str(&body)?;
+    let password = v
+        .get("password")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_owned();
+    let version = v
+        .get("version")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_owned();
+    Ok((password, version))
+}
+
 pub fn note_public_connect_failure() {
     if !public_profile_active() {
         return;
