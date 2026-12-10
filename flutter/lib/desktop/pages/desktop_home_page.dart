@@ -83,6 +83,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         block: _block, mask: true, use: canBeBlocked, child: child);
   }
 
+  bool get isMindCoreAgent =>
+      bind.mainGetBuildinOption(key: 'mindcore-agent') == 'Y';
+
   Widget buildPolicyLinks(BuildContext context) {
     Widget link(String label, String url) => TextButton(
           onPressed: () => launchUrl(Uri.parse(url)),
@@ -97,7 +100,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       children: [
         link('Privacy', kMindCorePrivacyUrl),
         link('Terms', kMindCoreTermsUrl),
-        TextButton(
+        if (isMindCoreAgent)
+          link('Contact support', 'mailto:$kMindCoreSupportEmail'),
+        if (isMindCoreAgent) link('Help', kMindCoreWebsite),
+        if (!isMindCoreAgent)
+          TextButton(
           onPressed: () => showMindCoreCoffeeDialog(context),
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
@@ -128,7 +135,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildPolicyLinks(context),
       buildTip(context),
       if (isGenericSupport) buildGenericSupportSetup(context),
-      if (isIncomingOnly && !isGenericSupport) buildGenericPairingQr(context),
+      if (isIncomingOnly && !isGenericSupport && !isMindCoreAgent)
+        buildGenericPairingQr(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
       FutureBuilder<Widget>(

@@ -217,7 +217,8 @@ exclude = ["vdi/host"]
 libxdo-sys = { path = "libs/libxdo-sys-stub" }
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © Corey Smith. All rights reserved."
+LegalCopyright = "Copyright © 2026 INGOD (MindCore-Desk). AGPL-3.0."
+CompanyName = "INGOD"
 ProductName = "MindCore-Desk"
 FileDescription = "MindCore-Desk"
 OriginalFilename = "betterdesk.exe"

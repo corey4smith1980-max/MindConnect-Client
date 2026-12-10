@@ -43,6 +43,8 @@ env:
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   BETTERDESK_SUPPORT_CONFIG_B64: "${{ inputs.support-config-b64 }}"
   BETTERDESK_GENERIC_SUPPORT: "${{ inputs.generic-support && '1' || '' }}"
+  # MindCore-Desk managed agent: incoming-only support window, locked server, unattended access.
+  MINDCORE_AGENT_BUILD: "1"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
 
 jobs:
