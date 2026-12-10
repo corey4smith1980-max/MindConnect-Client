@@ -6,6 +6,28 @@ name: Build BetterDesk desktop
 on:
   workflow_call:
     inputs:
+      bake-host:
+        description: "MindCore custom agent: ID/relay host baked in (empty = MindCore default)"
+        type: string
+        default: ""
+      bake-key:
+        description: "MindCore custom agent: server public key baked in (empty = MindCore default)"
+        type: string
+        default: ""
+      bake-api-url:
+        description: "MindCore custom agent: API URL baked in (empty = http://<host>:21121)"
+        type: string
+        default: ""
+      bake-fallback-host:
+        description: "MindCore custom agent: fallback host (empty = mindcore.network)"
+        type: string
+        default: ""
+      skip-macos:
+        type: boolean
+        default: false
+      skip-linux:
+        type: boolean
+        default: false
       upload-artifact:
         type: boolean
         default: true
@@ -45,6 +67,11 @@ env:
   BETTERDESK_GENERIC_SUPPORT: "${{ inputs.generic-support && '1' || '' }}"
   # MindCore-Desk managed agent: incoming-only support window, locked server, unattended access.
   MINDCORE_AGENT_BUILD: "1"
+  # Per-subscriber bake (read by src/mindcore_server.rs via option_env!). Validated by the caller.
+  MINDCORE_BAKE_HOST: "${{ inputs.bake-host }}"
+  MINDCORE_BAKE_KEY: "${{ inputs.bake-key }}"
+  MINDCORE_BAKE_API_URL: "${{ inputs.bake-api-url }}"
+  MINDCORE_BAKE_FALLBACK_HOST: "${{ inputs.bake-fallback-host }}"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
 
 jobs:
@@ -445,6 +472,7 @@ jobs:
       # GitHub Release is published only by betterdesk-desktop-release.yml.
 
   build-for-macOS:
+    if: ${{ !inputs.skip-macos }}
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
@@ -666,6 +694,7 @@ jobs:
           done
 
   build-rustdesk-linux:
+    if: ${{ !inputs.skip-linux }}
     needs: [generate-bridge]
     name: build rustdesk linux ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.on }}

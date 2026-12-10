@@ -12,13 +12,32 @@ use hbb_common::config::{self, keys, Config};
 pub const PRODUCT_NAME: &str = "MindCore-Desk";
 pub const ORG_ID: &str = "com.mindcore";
 pub const BUNDLE_ID: &str = "com.mindcore.desk";
-pub const PUBLIC_HOST: &str = "104.207.90.103";
-pub const FALLBACK_HOST: &str = "mindcore.network";
+/// Per-subscriber custom builds bake their own endpoints at compile time
+/// (MINDCORE_BAKE_HOST / MINDCORE_BAKE_KEY / MINDCORE_BAKE_API_URL / MINDCORE_BAKE_FALLBACK_HOST).
+/// Empty or unset keeps the MindCore defaults below.
+const fn baked(v: Option<&'static str>, default: &'static str) -> &'static str {
+    match v {
+        Some(s) if !s.is_empty() => s,
+        _ => default,
+    }
+}
+pub const PUBLIC_HOST: &str = baked(option_env!("MINDCORE_BAKE_HOST"), "104.207.90.103");
+pub const FALLBACK_HOST: &str = baked(option_env!("MINDCORE_BAKE_FALLBACK_HOST"), "mindcore.network");
 pub const ID_PORT: i32 = 21116;
 pub const RELAY_PORT: i32 = 21117;
 pub const API_PORT: i32 = 21121;
 /// Same public key the Android agent bakes (`id_ed25519.pub`).
-pub const SERVER_KEY: &str = "ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo=";
+pub const SERVER_KEY: &str = baked(option_env!("MINDCORE_BAKE_KEY"), "ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo=");
+/// Full API URL override for custom builds; empty means http://<host>:API_PORT.
+pub const API_URL_OVERRIDE: &str = baked(option_env!("MINDCORE_BAKE_API_URL"), "");
+
+fn api_url(host: &str) -> String {
+    if API_URL_OVERRIDE.is_empty() {
+        format!("http://{host}:{API_PORT}")
+    } else {
+        API_URL_OVERRIDE.to_owned()
+    }
+}
 pub const CDAP_URL: &str = "wss://mindcore.network/cdap";
 pub const SOURCE_REPO_URL: &str = "https://github.com/corey4smith1980-max/MindConnect-Client";
 pub const MAC_LAUNCHD_DAEMON_PLIST: &str = "/Library/LaunchDaemons/com.mindcore.desk.service.plist";
@@ -264,7 +283,7 @@ fn apply_public_server_defaults() {
     );
     defaults.insert(
         keys::OPTION_API_SERVER.to_owned(),
-        format!("http://{host}:{API_PORT}"),
+        api_url(host),
     );
     defaults.insert(keys::OPTION_KEY.to_owned(), SERVER_KEY.to_owned());
     drop(defaults);
@@ -281,7 +300,7 @@ fn apply_public_server_defaults() {
         );
         overwrite.insert(
             keys::OPTION_API_SERVER.to_owned(),
-            format!("http://{host}:{API_PORT}"),
+            api_url(host),
         );
         overwrite.insert(keys::OPTION_KEY.to_owned(), SERVER_KEY.to_owned());
     }
