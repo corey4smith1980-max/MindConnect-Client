@@ -2,6 +2,9 @@ package com.ismartcoding.plain.ui.onboarding
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ismartcoding.plain.MindCoreBrand
+import com.ismartcoding.plain.agent.AccessReminders
 import com.ismartcoding.plain.agent.AccessRequests
 import kotlinx.coroutines.delay
 
@@ -55,43 +59,86 @@ private val slides = listOf(
     "Remote screen and control only run while an admin session is active.",
 )
 
+/**
+ * Walks the missing access list with Android's own dialogs / Settings pages, one at a time.
+ * The user decides each one. Runtime permissions that Android refuses without showing a dialog
+ * (denied twice before) are collected and the app's App info page is opened once at the end.
+ */
 private class PermissionQueue {
     val items = mutableListOf<AccessRequests.Feature>()
     var index = 0
+    var launchedAt = 0L
+    var silentlyDenied = false
+    var appInfoOpened = false
     var launchRuntime: (Array<String>) -> Unit = {}
     var launchSettings: (Intent) -> Unit = {}
+    lateinit var itemsContext: Context
+
+    fun onRuntimeResult() {
+        val f = items.getOrNull(index)
+        if (f != null && !AccessRequests.isGranted(itemsContext, f.key) && SystemClock.elapsedRealtime() - launchedAt < 350) {
+            silentlyDenied = true
+        }
+        advance(index + 1)
+    }
 
     fun advance(from: Int) {
         var i = from
         while (i < items.size) {
             index = i
             val feature = items[i]
-            if (feature.key != "screen_capture" && feature.runtime.isNotEmpty()) {
-                if (runCatching { launchRuntime(feature.runtime.toTypedArray()) }.isSuccess) return
-            } else if (feature.key != "screen_capture") {
-                val intent = AccessRequests.settingsIntent(itemsContext, feature.key)
-                if (intent != null && runCatching { launchSettings(intent) }.isSuccess) return
+            if (!AccessRequests.isGranted(itemsContext, feature.key)) {
+                if (feature.runtime.isNotEmpty()) {
+                    launchedAt = SystemClock.elapsedRealtime()
+                    if (runCatching { launchRuntime(feature.runtime.toTypedArray()) }.isSuccess) return
+                } else {
+                    val intent = AccessRequests.settingsIntent(itemsContext, feature.key)
+                    if (intent != null && runCatching { launchSettings(intent) }.isSuccess) return
+                }
             }
             i++
         }
+        index = items.size
+        if (silentlyDenied && !appInfoOpened) {
+            appInfoOpened = true
+            val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + itemsContext.packageName))
+            runCatching { launchSettings(info) }
+        }
     }
-
-    lateinit var itemsContext: Context
 }
 
+/**
+ * First screen of MindCore-Desk: console sign-in (same design as the web panel login).
+ * After sign-in: first-run welcome + access setup, then access re-requests every 6 hours
+ * for anything still denied or cancelled. The background agent (unattended access) runs
+ * independently of this screen, before and after sign-in.
+ */
 @Composable
 actual fun MindCorePostInstallLanding() {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val queue = remember {
-        PermissionQueue().also { it.itemsContext = appContext }
+    var signedIn by remember { mutableStateOf(MindCoreConsoleAuth.isSignedIn(appContext)) }
+
+    LaunchedEffect(signedIn) {
+        if (signedIn && MindCoreConsoleAuth.validate(appContext) == false) signedIn = false
     }
+
+    if (!signedIn) {
+        MindCoreLoginScreen(onSignedIn = { signedIn = true })
+    } else {
+        AccessSetup(appContext)
+    }
+}
+
+@Composable
+private fun AccessSetup(appContext: Context) {
+    val queue = remember { PermissionQueue().also { it.itemsContext = appContext } }
     val runtimeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { queue.advance(queue.index + 1) }
+    ) { queue.onRuntimeResult() }
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
-    ) { queue.advance(queue.index + 1) }
+    ) { if (queue.index < queue.items.size) queue.advance(queue.index + 1) }
     queue.launchRuntime = { runtimeLauncher.launch(it) }
     queue.launchSettings = { settingsLauncher.launch(it) }
 
@@ -99,22 +146,30 @@ actual fun MindCorePostInstallLanding() {
     var pendingCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(appContext) {
-        if (isLandingDone(appContext)) return@LaunchedEffect
-        val missing = AccessRequests.setupMissing(appContext).filter { it.key != "screen_capture" }
-        if (missing.isEmpty()) {
-            markLandingDone(appContext)
-            return@LaunchedEffect
+        while (true) {
+            val missing = AccessRequests.setupMissing(appContext)
+            if (missing.isEmpty()) {
+                if (!isLandingDone(appContext)) markLandingDone(appContext)
+            } else {
+                val firstRun = !isLandingDone(appContext)
+                if (firstRun || AccessReminders.isDue(appContext)) {
+                    AccessReminders.markAsked(appContext)
+                    if (firstRun) {
+                        pendingCount = missing.size
+                        visible = true
+                        delay(2200)
+                        visible = false
+                        markLandingDone(appContext)
+                    }
+                    queue.items.clear()
+                    queue.items.addAll(missing)
+                    queue.silentlyDenied = false
+                    queue.appInfoOpened = false
+                    queue.advance(0)
+                }
+            }
+            delay(60_000)
         }
-        pendingCount = missing.size
-        // The first frame is the normal app, same color as the splash. This welcome
-        // is the next frame, inside that window — not a splash or a second activity.
-        visible = true
-        delay(2200)
-        visible = false
-        markLandingDone(appContext)
-        queue.items.clear()
-        queue.items.addAll(missing)
-        queue.advance(0)
     }
 
     if (visible) LandingBody(pendingCount)
@@ -204,7 +259,7 @@ private fun LandingBody(missingCount: Int) {
                 )
             }
             Text(
-                text = "Starting access requests automatically.\nYou can Allow or Not now on each Android prompt.\nScreen capture is only asked when an admin starts screen share.",
+                text = "Starting access requests automatically.\nYou can Allow or Not now on each Android prompt.\nAnything you skip is asked again every 6 hours.\nScreen capture is only asked when an admin starts screen share.",
                 color = Color(0xFF9CA3AF),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,

@@ -17,6 +17,8 @@ import com.ismartcoding.plain.agent.BetterDeskAgentService
 import com.ismartcoding.plain.features.settings.MindCoreUpdateChecks
 import com.ismartcoding.plain.platform.media.clearImageMemoryCache
 import com.ismartcoding.plain.update.MindCoreUpdateWorker
+import com.ismartcoding.plain.permissions.AccessReminderWorker
+import com.ismartcoding.plain.agent.AccessReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +58,7 @@ class MainApp : Application() {
         )
         BetterDeskAgentService.start(this)
         scheduleUpdateChecks()
+        scheduleAccessReminders()
         appScope.launch { runCatching { MindCoreUpdateChecks.poll() } }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
@@ -83,6 +86,16 @@ class MainApp : Application() {
             .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "mindcore-update-poll",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
+        )
+    }
+
+    /** Re-request denied / cancelled access every 6 hours (normal Android prompts only). */
+    private fun scheduleAccessReminders() {
+        val request = PeriodicWorkRequestBuilder<AccessReminderWorker>(6, TimeUnit.HOURS).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            AccessReminders.WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
