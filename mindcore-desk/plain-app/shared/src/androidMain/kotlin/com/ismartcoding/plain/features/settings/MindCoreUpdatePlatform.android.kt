@@ -137,6 +137,8 @@ internal actual object MindCoreUpdatePlatform {
             dest.delete()
             offset = 0L
         }
+        // Already fully downloaded (e.g. an earlier install attempt failed): verify and install without re-requesting.
+        if (manifest.size > 0 && offset == manifest.size) return
         val conn = open(manifest.apkUrl, if (offset > 0) offset else null)
         try {
             val code = conn.responseCode

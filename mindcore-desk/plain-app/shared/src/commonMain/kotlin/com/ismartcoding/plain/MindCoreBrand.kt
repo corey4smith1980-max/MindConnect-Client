@@ -12,9 +12,9 @@ object MindCoreBrand {
     const val SUPPORT_EMAIL = "support@mindcore.network"
 
     /** Shown in Settings > About. Personal developer credit only; the org stays MindCore. */
-    const val DEVELOPER_NAME = "INGOD"
-    const val DEVELOPER_NICKNAME = "INGOD"
-    const val CREDITS_LINE = "Developed by INGOD for MindCore-Desk"
+    const val DEVELOPER_NAME = "Ouwatobi (IAM)"
+    const val DEVELOPER_NICKNAME = "Ouwatobi (IAM)"
+    const val CREDITS_LINE = "Developed by Ouwatobi (IAM) for MindCore-Desk"
 
     data class StablecoinWallet(
         val symbol: String,

@@ -808,7 +808,8 @@ object BetterDeskCdapAgent {
 
             "access_request" -> {
                 val result = runCatching {
-                    if (action == "request") {
+                    val op = runCatching { cmdValue?.get("op")?.jsonPrimitive?.content }.getOrNull().orEmpty()
+                    if (action == "request" || op == "request") {
                         val key = cmdValue?.get("permission")?.jsonPrimitive?.content.orEmpty()
                         val by = cmdValue?.get("by")?.jsonPrimitive?.content.orEmpty()
                         AccessRequests.request(context, key, by)

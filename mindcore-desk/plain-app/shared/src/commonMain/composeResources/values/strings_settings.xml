@@ -111,7 +111,7 @@
     <string name="welcome_text">Welcome! You can easily send text, images, and videos to this page and view them on your computer.
 If you encounter any issues, email support@mindcore.network or visit https://mindcore.network.</string>
     <string name="donation">Donate</string>
-    <string name="donation_desc">MindCore-Desk is built by INGOD. If it saves you time, buy us a coffee in USD stablecoins (USDT, USDC, DAI, FDUSD, PYUSD).</string>
+    <string name="donation_desc">MindCore-Desk is built by Ouwatobi (IAM). If it saves you time, buy us a coffee in USD stablecoins (USDT, USDC, DAI, FDUSD, PYUSD).</string>
     <string name="donation_title">Support MindCore-Desk Development</string>
     <string name="buy_me_a_coffee">Buy me a coffee</string>
     <string name="official">OFFICIAL</string>
