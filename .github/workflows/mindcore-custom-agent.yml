@@ -1,4 +1,5 @@
 # MindCore-Desk per-subscriber custom agent build (dispatched by the panel build engine).
+# Developed by Ouwatobi (IAM).
 # Inputs are validated here before anything is compiled; they are only ever passed as
 # environment variables (never interpolated into shell), and baked into the binary through
 # src/mindcore_server.rs (option_env!). MINDCORE_AGENT_BUILD=1 stays on (locked server).
