@@ -15,6 +15,14 @@ on:
       - '.github/workflows/build-mindcore-android-apk.yml'
   workflow_dispatch:
     inputs:
+      build_label:
+        description: "Panel build-engine job label ([a-z0-9-]); empty for a manual build"
+        required: false
+        default: ""
+      fallback_host:
+        description: "Fallback host baked in"
+        required: false
+        default: "mindcore.network"
       id_server:
         description: "ID / relay server host"
         required: true
@@ -39,6 +47,8 @@ on:
         description: "Server Ed25519 public key (base64)"
         required: true
         default: "ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo="
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.build_label != '' && format('mindcore-custom {0}', inputs.build_label) || 'Build MindCore-Desk Android Agent APK' }}
 
 permissions:
   contents: write
@@ -138,15 +148,33 @@ jobs:
         working-directory: plain-app
         env:
           WEB_OK: ${{ steps.web.outcome }}
+          IN_ID_SERVER: ${{ github.event.inputs.id_server }}
+          IN_API_URL: ${{ github.event.inputs.api_url }}
+          IN_CDAP_WS_URL: ${{ github.event.inputs.cdap_ws_url }}
+          IN_ID_PORT: ${{ github.event.inputs.id_port }}
+          IN_RELAY_PORT: ${{ github.event.inputs.relay_port }}
+          IN_SERVER_KEY: ${{ github.event.inputs.server_key }}
+          IN_FALLBACK_HOST: ${{ github.event.inputs.fallback_host }}
+          IN_BUILD_LABEL: ${{ github.event.inputs.build_label }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew scripts/*.py 2>/dev/null || chmod +x ./gradlew
-          ID_SERVER="${{ github.event.inputs.id_server || '104.207.90.103' }}"
-          API_URL="${{ github.event.inputs.api_url || 'http://104.207.90.103:21121' }}"
-          CDAP_WS_URL="${{ github.event.inputs.cdap_ws_url || 'wss://mindcore.network/cdap' }}"
-          ID_PORT="${{ github.event.inputs.id_port || '21116' }}"
-          RELAY_PORT="${{ github.event.inputs.relay_port || '21117' }}"
-          SERVER_KEY="${{ github.event.inputs.server_key || 'ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo=' }}"
+          # Inputs arrive only as env vars (no expression interpolation in shell) and are validated.
+          ID_SERVER="${IN_ID_SERVER:-104.207.90.103}"
+          API_URL="${IN_API_URL:-http://104.207.90.103:21121}"
+          CDAP_WS_URL="${IN_CDAP_WS_URL:-wss://mindcore.network/cdap}"
+          ID_PORT="${IN_ID_PORT:-21116}"
+          RELAY_PORT="${IN_RELAY_PORT:-21117}"
+          SERVER_KEY="${IN_SERVER_KEY:-ddU+/IrwdxX+Y/CGwJK7Ap3/lGNvYrLMTXcizekHlWo=}"
+          FALLBACK_HOST="${IN_FALLBACK_HOST:-mindcore.network}"
+          host_re='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
+          [[ ${#ID_SERVER} -le 253 && "$ID_SERVER" =~ $host_re ]] || { echo "::error::invalid id_server"; exit 1; }
+          [[ ${#FALLBACK_HOST} -le 253 && "$FALLBACK_HOST" =~ $host_re ]] || { echo "::error::invalid fallback_host"; exit 1; }
+          [[ "$SERVER_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] || { echo "::error::invalid server_key"; exit 1; }
+          [[ "$API_URL" =~ ^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/?$ ]] || { echo "::error::invalid api_url"; exit 1; }
+          [[ "$CDAP_WS_URL" =~ ^wss?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._-]+)*/?$ ]] || { echo "::error::invalid cdap_ws_url"; exit 1; }
+          [[ "$ID_PORT" =~ ^[0-9]{1,5}$ && "$RELAY_PORT" =~ ^[0-9]{1,5}$ ]] || { echo "::error::invalid port"; exit 1; }
+          echo "Baking id_server=$ID_SERVER fallback=$FALLBACK_HOST api=$API_URL label=${IN_BUILD_LABEL:-manual}"
           WEB_ARG=()
           if [ "$WEB_OK" = "success" ]; then WEB_ARG=(-PplainWebDist=../plain-web/dist); else echo "::warning::plain-web build failed; using the bundled web UI"; fi
           ./gradlew assembleGithubDebug --no-daemon --max-workers=2 \
@@ -158,7 +186,7 @@ jobs:
             -PBETTERDESK_API_URL="$API_URL" \
             -PBETTERDESK_CDAP_WS_URL="$CDAP_WS_URL" \
             -PBETTERDESK_SERVER_KEY="$SERVER_KEY" \
-            -PBETTERDESK_FALLBACK_HOST=mindcore.network \
+            -PBETTERDESK_FALLBACK_HOST="$FALLBACK_HOST" \
             -PBETTERDESK_LOCK_SERVER=true \
             -PBETTERDESK_LAN_OPTION=true \
             "${WEB_ARG[@]}"
@@ -192,7 +220,7 @@ jobs:
 
       - name: Publish GitHub Release (triggers portal auto-sync)
         # Feature branches only produce the workflow artifact; releases/portal updates come from mindcore-android.
-        if: github.ref == 'refs/heads/mindcore-android'
+        if: github.ref == 'refs/heads/mindcore-android' && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mindcore-desk-v${{ env.APK_VERSION }}-r${{ github.run_number }}
@@ -211,7 +239,7 @@ jobs:
 
       - name: Notify MindCore portal (optional publish token)
         # Feature branches only produce the workflow artifact; releases/portal updates come from mindcore-android.
-        if: github.ref == 'refs/heads/mindcore-android'
+        if: github.ref == 'refs/heads/mindcore-android' && github.event_name == 'push'
         continue-on-error: true
         env:
           MINDCORE_PUBLISH_TOKEN: ${{ secrets.MINDCORE_PUBLISH_TOKEN }}
