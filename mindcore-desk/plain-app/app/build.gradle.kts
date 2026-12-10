@@ -42,9 +42,9 @@ android {
                 else -> 0
             }
 
-        val vCode = 735
+        val vCode = 736
         versionCode = vCode - singleAbiNum
-        versionName = "4.0.11"
+        versionName = "4.0.12"
 
         val bdIdServer = providers.gradleProperty("BETTERDESK_ID_SERVER").orElse("104.207.90.103").get()
         val bdIdPort = providers.gradleProperty("BETTERDESK_ID_PORT").orElse("21116").get().toInt()

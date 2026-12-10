@@ -192,7 +192,7 @@ object BetterDeskCdapAgent {
                         BetterDeskAgentConfig.noteConnectionFailure()
                         publishEndpoint()
                         delay(backoffMs)
-                        backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                        backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
                         continue
                     }
                     backoffMs = 2_000L
@@ -209,7 +209,7 @@ object BetterDeskCdapAgent {
                     }
                 }
                 delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
+                backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
             }
         }
     }

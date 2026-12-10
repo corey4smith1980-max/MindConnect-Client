@@ -117,16 +117,18 @@ private class PermissionQueue {
 actual fun MindCorePostInstallLanding() {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    var signedIn by remember { mutableStateOf(MindCoreConsoleAuth.isSignedIn(appContext)) }
+    val startPrefs = remember { appContext.getSharedPreferences("mindcore_start", Context.MODE_PRIVATE) }
+    var started by remember { mutableStateOf(startPrefs.getBoolean("started", false)) }
 
-    LaunchedEffect(signedIn) {
-        if (signedIn && MindCoreConsoleAuth.validate(appContext) == false) signedIn = false
-    }
-
-    if (!signedIn) {
-        MindCoreLoginScreen(onSignedIn = { signedIn = true })
-    } else {
+    // Access requests start right away on first launch; START only enters the main screen.
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
         AccessSetup(appContext)
+        if (!started) {
+            MindCoreLoginScreen(onSignedIn = {
+                startPrefs.edit().putBoolean("started", true).apply()
+                started = true
+            })
+        }
     }
 }
 

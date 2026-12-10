@@ -127,216 +127,73 @@ private fun rememberDrawableBitmap(name: String): ImageBitmap? {
 @Composable
 fun MindCoreLoginScreen(onSignedIn: () -> Unit) {
     val context = LocalContext.current
-    val app = context.applicationContext
-    val scope = rememberCoroutineScope()
-    var username by rememberSaveable { mutableStateOf(MindCoreConsoleAuth.lastUsername(app)) }
-    var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
-    var rememberMe by rememberSaveable { mutableStateOf(true) }
-    var totpStep by remember { mutableStateOf(false) }
-    var useRecovery by remember { mutableStateOf(false) }
-    var totpCode by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var console by rememberSaveable { mutableStateOf(MindCoreConsoleAuth.consoleUrl(app)) }
-    var editConsole by remember { mutableStateOf(false) }
-
     BackHandler { context.findActivity()?.moveTaskToBack(true) }
 
-    fun handle(r: MindCoreConsoleAuth.LoginResult) {
-        when (r) {
-            is MindCoreConsoleAuth.LoginResult.Success -> { password = ""; totpCode = ""; onSignedIn() }
-            is MindCoreConsoleAuth.LoginResult.TotpRequired -> { password = ""; totpStep = true; error = "" }
-            is MindCoreConsoleAuth.LoginResult.Failed -> error = r.message
-        }
-    }
-
-    fun submitLogin() {
-        if (busy) return
-        if (username.isBlank() || password.isEmpty()) { error = "Please enter your username and password."; return }
-        busy = true; error = ""
-        scope.launch {
-            handle(MindCoreConsoleAuth.login(app, console, username, password, rememberMe))
-            busy = false
-        }
-    }
-
-    fun submitTotp() {
-        if (busy) return
-        if (!useRecovery && totpCode.trim().length != 6) { error = "Enter the 6-digit code from your authenticator app."; return }
-        if (useRecovery && totpCode.isBlank()) { error = "Enter one of your recovery codes."; return }
-        busy = true; error = ""
-        scope.launch {
-            handle(MindCoreConsoleAuth.verifyTotp(app, username, totpCode, useRecovery))
-            busy = false
-        }
-    }
-
-    val t = rememberInfiniteTransition(label = "mc-login")
+    val t = rememberInfiniteTransition(label = "mc-start")
     val flow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flow")
     val floatY by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
     val glow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
-    val aurora by t.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "aurora")
 
+    // Full-screen neon animation as the background; the start content floats on top of it.
     Box(
         Modifier
             .fillMaxSize()
             .background(McNavy)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
+        PromoPanel(Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66070B1F), Color(0xAA070B1F), Color(0x66070B1F)))))
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .imePadding(),
+                .padding(horizontal = 24.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
-            PromoPanel(Modifier.fillMaxWidth().height(320.dp))
-            // login-main: deep navy with a drifting aurora and the flowing gradient edge
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(McMainBg)
-                    .clipToBounds(),
-            ) {
-                Canvas(Modifier.matchParentSize()) {
-                    val dx = (aurora - 0.5f) * size.width * 0.11f
-                    val dy = (aurora - 0.5f) * size.height * 0.08f
-                    drawCircle(Brush.radialGradient(listOf(Color(0x381E90FF), Color.Transparent), center = Offset(size.width * 0.2f + dx, size.height * 0.25f + dy), radius = size.width * 0.55f), radius = size.width * 0.55f, center = Offset(size.width * 0.2f + dx, size.height * 0.25f + dy))
-                    drawCircle(Brush.radialGradient(listOf(Color(0x33A855F7), Color.Transparent), center = Offset(size.width * 0.8f - dx, size.height * 0.7f - dy), radius = size.width * 0.5f), radius = size.width * 0.5f, center = Offset(size.width * 0.8f - dx, size.height * 0.7f - dy))
-                    drawCircle(Brush.radialGradient(listOf(Color(0x2422C55E), Color.Transparent), center = Offset(size.width * 0.4f + dx, size.height * 0.95f), radius = size.width * 0.4f), radius = size.width * 0.4f, center = Offset(size.width * 0.4f + dx, size.height * 0.95f))
-                    val shift = flow * size.width
-                    drawRect(Brush.horizontalGradient(McGradient, startX = -shift, endX = size.width * 2 - shift, tileMode = TileMode.Mirror), size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
-                }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        // login-logo: icon with glow pulse + float, gradient wordmark
-                        val logo = rememberDrawableBitmap("mc_login_logo")
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
-                            Canvas(Modifier.size(120.dp)) {
-                                val a = 0.35f + 0.3f * glow
-                                drawCircle(Brush.radialGradient(listOf(Color(0xFF4C8DFF).copy(alpha = a), Color(0xFFA855F7).copy(alpha = a * 0.5f), Color.Transparent)), radius = size.minDimension / 2)
-                            }
-                            if (logo != null) {
-                                Image(
-                                    bitmap = logo,
-                                    contentDescription = MindCoreBrand.PRODUCT_NAME,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(92.dp).graphicsLayer { translationY = -4.dp.toPx() * floatY },
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = MindCoreBrand.PRODUCT_NAME,
-                            style = TextStyle(
-                                brush = Brush.linearGradient(McTextGradient, start = Offset(-flow * 600f, 0f), end = Offset(600f - flow * 600f, 0f), tileMode = TileMode.Mirror),
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        Text(if (totpStep) "Two-Factor Authentication" else "Sign In", color = Color(0xFFE6EAFF), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (totpStep) (if (useRecovery) "Enter one of your recovery codes" else "Enter the 6-digit code from your authenticator app") else "Sign in to MindCore-Desk Console",
-                            color = Color(0xFFA6B0D4),
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 20.dp),
-                        )
-
-                        if (error.isNotEmpty()) {
-                            Text(
-                                text = error,
-                                color = Color(0xFFFCA5A5),
-                                fontSize = 13.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(Color(0x33EF4444), RoundedCornerShape(8.dp))
-                                    .border(1.dp, Color(0x66EF4444), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            )
-                            Spacer(Modifier.height(14.dp))
-                        }
-
-                        if (!totpStep) {
-                            FieldLabel("Username")
-                            McField(value = username, onChange = { username = it }, placeholder = "Enter your username", keyboard = KeyboardType.Text)
-                            Spacer(Modifier.height(14.dp))
-                            FieldLabel("Password")
-                            McField(
-                                value = password,
-                                onChange = { password = it },
-                                placeholder = "Enter your password",
-                                keyboard = KeyboardType.Password,
-                                visual = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailing = {
-                                    TextButton(onClick = { showPassword = !showPassword }) {
-                                        Text(if (showPassword) "Hide" else "Show", color = Color(0xFFA6B0D4), fontSize = 13.sp)
-                                    }
-                                },
-                            )
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = rememberMe,
-                                    onCheckedChange = { rememberMe = it },
-                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF4C8DFF), uncheckedColor = Color(0xFF8590B8)),
-                                )
-                                Text("Remember me", color = Color(0xFFC7CEEA), fontSize = 14.sp)
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            GradientButton(label = "Login", busy = busy, flow = flow) { submitLogin() }
-                        } else {
-                            FieldLabel(if (useRecovery) "Recovery code" else "Authentication code")
-                            McField(
-                                value = totpCode,
-                                onChange = { v -> totpCode = if (useRecovery) v.take(64) else v.filter { it.isDigit() }.take(6) },
-                                placeholder = if (useRecovery) "xxxx-xxxx" else "000000",
-                                keyboard = if (useRecovery) KeyboardType.Text else KeyboardType.NumberPassword,
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            GradientButton(label = "Verify", busy = busy, flow = flow) { submitTotp() }
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { totpStep = false; totpCode = ""; error = "" }) { Text("Back", color = Color(0xFFA6B0D4)) }
-                                TextButton(onClick = { useRecovery = !useRecovery; totpCode = ""; error = "" }) {
-                                    Text(if (useRecovery) "Use authenticator code" else "Use a recovery code", color = Color(0xFF7AA2FF))
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(22.dp))
-                        if (editConsole) {
-                            FieldLabel("Console address")
-                            McField(value = console, onChange = { console = it }, placeholder = MindCoreConsoleAuth.DEFAULT_CONSOLE, keyboard = KeyboardType.Uri)
-                            TextButton(onClick = { console = MindCoreConsoleAuth.normalize(console); editConsole = false }) { Text("Done", color = Color(0xFF7AA2FF)) }
-                        } else {
-                            Text(
-                                text = "Console: " + MindCoreConsoleAuth.normalize(console).removePrefix("https://").removePrefix("http://") + "  ·  Change",
-                                color = Color(0xFF8590B8),
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.clickable(enabled = !busy && !totpStep) { editConsole = true }.padding(4.dp),
-                            )
-                        }
-                        Text(
-                            text = MindCoreBrand.PRODUCT_NAME + " · " + MindCoreBrand.CREDITS_LINE,
-                            color = Color(0xFF8590B8),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
-                        )
-                        Text(
-                            text = "This phone stays connected to MindCore-Desk in the background whether or not you are signed in here.",
-                            color = Color(0xFF6B7499),
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
+            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val logo = rememberDrawableBitmap("mc_login_logo")
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
+                    Canvas(Modifier.size(120.dp)) {
+                        val a = 0.35f + 0.3f * glow
+                        drawCircle(Brush.radialGradient(listOf(Color(0xFF4C8DFF).copy(alpha = a), Color(0xFFA855F7).copy(alpha = a * 0.5f), Color.Transparent)), radius = size.minDimension / 2)
+                    }
+                    if (logo != null) {
+                        Image(
+                            bitmap = logo,
+                            contentDescription = MindCoreBrand.PRODUCT_NAME,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(92.dp).graphicsLayer { translationY = -4.dp.toPx() * floatY },
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = MindCoreBrand.PRODUCT_NAME,
+                    style = TextStyle(
+                        brush = Brush.linearGradient(McTextGradient, start = Offset(-flow * 600f, 0f), end = Offset(600f - flow * 600f, 0f), tileMode = TileMode.Mirror),
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Secure remote support for this device",
+                    color = Color(0xFFC9D1F5),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(28.dp))
+                GradientButton(label = "START", busy = false, flow = flow) { onSignedIn() }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "This phone stays connected to MindCore-Desk in the background. Access requests use the normal Android prompts.",
+                    color = Color(0xFF9AA3C7),
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(text = MindCoreBrand.CREDITS_LINE, color = Color(0xFF6B7499), fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
     }
