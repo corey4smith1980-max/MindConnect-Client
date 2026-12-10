@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Corey Smith" "\0"
-            VALUE "FileDescription", "MindCore-Desk" "\0"
+            VALUE "CompanyName", "Ouwatobi (IAM)" "\0"
+            VALUE "FileDescription", "MindCore Desk - Advanced Enterprise Remote IT Support Agent" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "betterdesk" "\0"
-            VALUE "LegalCopyright", "Copyright © Corey Smith. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright © 2026 Ouwatobi (IAM). AGPL-3.0." "\0"
             VALUE "OriginalFilename", "betterdesk.exe" "\0"
-            VALUE "ProductName", "MindCore-Desk" "\0"
+            VALUE "ProductName", "MindCore Desk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

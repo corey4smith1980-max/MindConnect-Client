@@ -1,7 +1,7 @@
 [package]
 name = "rustdesk"
 version = "1.5.0"
-authors = ["Corey Smith <support@mindcore.network>"]
+authors = ["Ouwatobi (IAM) <support@mindcore.network>"]
 edition = "2021"
 build= "build.rs"
 description = "MindCore-Desk Remote Desktop"
@@ -217,10 +217,10 @@ exclude = ["vdi/host"]
 libxdo-sys = { path = "libs/libxdo-sys-stub" }
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 INGOD (MindCore-Desk). AGPL-3.0."
-CompanyName = "INGOD"
-ProductName = "MindCore-Desk"
-FileDescription = "MindCore-Desk"
+LegalCopyright = "Copyright © 2026 Ouwatobi (IAM). AGPL-3.0."
+CompanyName = "Ouwatobi (IAM)"
+ProductName = "MindCore Desk"
+FileDescription = "MindCore Desk - Advanced Enterprise Remote IT Support Agent"
 OriginalFilename = "betterdesk.exe"
 
 [target.'cfg(target_os="windows")'.build-dependencies]

@@ -132,13 +132,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         alignment: Alignment.center,
         child: loadLogo(),
       ),
-      buildPolicyLinks(context),
+      if (!isMindCoreAgent) buildPolicyLinks(context),
       buildTip(context),
       if (isGenericSupport) buildGenericSupportSetup(context),
       if (isIncomingOnly && !isGenericSupport && !isMindCoreAgent)
         buildGenericPairingQr(context),
       if (!isOutgoingOnly) buildIDBoard(context),
-      if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (!isOutgoingOnly && !isMindCoreAgent) buildPasswordBoard(context),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -599,7 +599,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final branding = BrandingModel.current;
         final title = branding.hasCompanyName
             ? branding.companyName.value.trim()
-            : translate("Your Desktop");
+            : (isMindCoreAgent
+                ? 'Advanced Enterprise Remote IT Support'
+                : translate("Your Desktop"));
         final accent = branding.accentOr(MyTheme.accent);
         final bodyStyle = Theme.of(context).textTheme.bodySmall;
         final textColor = Theme.of(context).textTheme.titleLarge?.color;
@@ -695,7 +697,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
             ] else if (!isOutgoingOnly)
               Text(
-                translate("desk_tip"),
+                isMindCoreAgent
+                    ? 'This device is managed by your IT department. Give support the ID above when asked.'
+                    : translate("desk_tip"),
                 overflow: TextOverflow.clip,
                 style: bodyStyle,
               ),

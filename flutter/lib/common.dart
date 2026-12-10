@@ -3033,7 +3033,9 @@ String getWindowName({WindowType? overrideType}) {
   final name = bind.mainGetAppNameSync();
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
-      return name;
+      return bind.mainGetBuildinOption(key: 'mindcore-agent') == 'Y'
+          ? '$name - Advanced Enterprise Remote IT Support'
+          : name;
     case WindowType.FileTransfer:
       return "File Transfer - $name";
     case WindowType.ViewCamera:

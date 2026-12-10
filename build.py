@@ -978,8 +978,32 @@ def build_flutter_windows(version, features, skip_portable_pack):
         f'output location: {os.path.abspath(os.curdir)}/betterdesk-{version}-install.exe')
 
 
+def mindcore_patch_hbb_ipc():
+    # MindCore agent: own Windows IPC pipe namespace (\\.\pipe\mindcore-desk\...) so an older
+    # BetterDesk/RustDesk install on the same PC cannot capture the UI <-> service pipe
+    # (that collision caused "Not ready" + "Generating ..." with "ipc connection closed").
+    p = os.path.join('libs', 'hbb_common', 'src', 'config.rs')
+    if not os.path.exists(p):
+        return
+    with open(p, encoding='utf-8') as f:
+        s = f.read()
+    i = s.find('pub fn ipc_path(postfix: &str) -> String {')
+    if i < 0:
+        print('MindCore: ipc_path not found; IPC namespace unchanged')
+        return
+    j = s.find('EXE_NAME,', i, i + 900)
+    if j < 0:
+        print('MindCore: IPC namespace already patched or layout changed')
+        return
+    s = s[:j] + '"mindcore-desk",' + s[j + len('EXE_NAME,'):]
+    with open(p, 'w', encoding='utf-8') as f:
+        f.write(s)
+    print('MindCore: Windows IPC pipe namespace set to mindcore-desk')
+
+
 def main():
     global skip_cargo
+    mindcore_patch_hbb_ipc()
     parser = make_parser()
     args = parser.parse_args()
 

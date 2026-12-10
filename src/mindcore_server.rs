@@ -86,6 +86,7 @@ fn apply_agent_profile() {
             "allow-command-line-settings-when-settings-disabled",
             "disable-change-id",
             "mindcore-agent",
+            "hide-remote-printer-settings",
         ] {
             builtin.insert(k.to_owned(), "Y".to_owned());
         }
@@ -94,6 +95,12 @@ fn apply_agent_profile() {
         let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
         // Password-based unattended access: no click-to-accept prompt.
         overwrite.insert("approve-mode".to_owned(), "password".to_owned());
+        // Org password only (set at deploy with --password); no one-time password.
+        overwrite.insert(
+            "verification-method".to_owned(),
+            "use-permanent-password".to_owned(),
+        );
+        overwrite.insert("enable-remote-printer".to_owned(), "N".to_owned());
         for k in [
             "enable-keyboard",
             "enable-clipboard",
