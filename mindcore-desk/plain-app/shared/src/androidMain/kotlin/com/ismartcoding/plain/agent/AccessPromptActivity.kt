@@ -134,6 +134,12 @@ class AccessPromptActivity : ComponentActivity() {
     private fun launchOs(f: AccessRequests.Feature) {
         AccessRequests.dismissNotification(this)
         AccessRequests.dismissOverlay(this)
+        // 4.0.13: web-app features go through the web app's own access dialog (same as the manual request).
+        AccessRequests.plainFeatures(f.key)?.let {
+            AccessRequests.requestViaWebAccessDialog(this, it)
+            finish()
+            return
+        }
         if (f.runtime.isNotEmpty()) {
             runCatching { runtimeLauncher.launch(f.runtime.toTypedArray()) }.onFailure { finishPrompt() }
             return

@@ -363,7 +363,7 @@ object PlainWebTunnel {
                     sendJson(buildJsonObject {
                         put("t", "err")
                         put("id", id)
-                        put("message", if (refused) "The Plain web server on the phone is not running (port ${port()}). Turn on Web console in the MindCore-Desk app." else (e.message ?: e.javaClass.simpleName))
+                        put("message", if (refused) "The MindCore-Desk web service on the phone is not running (port ${port()}). Turn on Web console in the MindCore-Desk app." else (e.message ?: e.javaClass.simpleName))
                     })
                 }
             } finally {

@@ -26,6 +26,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- 4.0.13: offer to remove the pre-rename app (com.ismartcoding.plain.debug); Android still asks the user. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <queries>
+        <package android:name="com.ismartcoding.plain.debug" />
+        <package android:name="com.ismartcoding.plain" />
+    </queries>
     <application>
         <activity
             android:name="com.ismartcoding.plain.permissions.ControlHubPermissionActivity"

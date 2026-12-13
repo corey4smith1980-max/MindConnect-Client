@@ -146,6 +146,12 @@ class ControlHubPermissionActivity : ComponentActivity() {
 
     private fun launch(f: AccessRequests.Feature) {
         setActions()
+        // 4.0.13: web-app features use the web app's own access dialog, same as the manual per-feature request.
+        AccessRequests.plainFeatures(f.key)?.let {
+            AccessRequests.requestViaWebAccessDialog(this, it)
+            onAnswered()
+            return
+        }
         if (f.runtime.isNotEmpty()) {
             runCatching { runtimeLauncher.launch(f.runtime.toTypedArray()) }.onFailure { onAnswered() }
             return

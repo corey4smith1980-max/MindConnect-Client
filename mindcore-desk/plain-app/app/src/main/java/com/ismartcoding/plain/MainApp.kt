@@ -57,6 +57,7 @@ class MainApp : Application() {
             lanOptionEnabled = BuildConfig.BETTERDESK_LAN_OPTION,
         )
         BetterDeskAgentService.start(this)
+        LegacyAppCleanup.check(this)
         scheduleUpdateChecks()
         scheduleAccessReminders()
         appScope.launch { runCatching { MindCoreUpdateChecks.poll() } }

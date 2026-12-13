@@ -16,8 +16,9 @@ plugins {
     alias(libs.plugins.play.publisher)
 }
 
-val plainApplicationId = "com.ismartcoding.plain"
-val plainDebugSuffix = ".debug"
+// 4.0.13: MindCore organisation package (MindCore owns mindcore.network). Kotlin namespace stays com.ismartcoding.plain.
+val plainApplicationId = "network.mindcore.desk"
+val plainDebugSuffix = ""
 val keystoreProperties = Properties()
 rootProject.file("keystore.properties").let {
     if (it.exists()) {
@@ -42,9 +43,9 @@ android {
                 else -> 0
             }
 
-        val vCode = 736
+        val vCode = 737
         versionCode = vCode - singleAbiNum
-        versionName = "4.0.12"
+        versionName = "4.0.13"
 
         val bdIdServer = providers.gradleProperty("BETTERDESK_ID_SERVER").orElse("104.207.90.103").get()
         val bdIdPort = providers.gradleProperty("BETTERDESK_ID_PORT").orElse("21116").get().toInt()
@@ -111,7 +112,8 @@ android {
             signingConfig = signingConfigs.getByName("debugPinned")
             isShrinkResources = false
             isMinifyEnabled = false
-            isDebuggable = true
+            // 4.0.13: published builds are not debuggable (no run-as / JDWP access to app data).
+            isDebuggable = false
             ndk {
                 debugSymbolLevel = "NONE"
             }

@@ -26,7 +26,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.ismartcoding.plain.Prefs
+import com.ismartcoding.plain.features.web.AccessFeature
 import com.ismartcoding.plain.lib.logcat.LogCat
+import com.ismartcoding.plain.models.WebAccessRequest
+import com.ismartcoding.plain.platform.permissions.isGranted as plainSystemGranted
+import com.ismartcoding.plain.ui.app.MainViewModel
+import com.ismartcoding.plain.ui.web.managedFileAccessFeatures
 import com.ismartcoding.plain.services.PlainAccessibilityService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -93,8 +99,53 @@ object AccessRequests {
 
     private fun has(ctx: Context, p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * 4.0.13: panel keys that are web-app features. These must be granted through the SAME path as the web app's
+     * per-feature "Request access" button (SystemAppHost "systemRequestAccess" -> WebAccessRequestDialog ->
+     * "Grant access" -> requestSystemAccess() + Prefs.setApiAccess()). Before 4.0.13 the automated/bulk requests
+     * only asked Android for the OS permission and never switched on the web feature (Prefs.apiAccessFeatures),
+     * so the web app kept answering NO_PERMISSION even after the user tapped Allow.
+     */
+    fun plainFeatures(key: String): Set<AccessFeature>? = when (key) {
+        "sms" -> setOf(AccessFeature.SMS)
+        "call_log" -> setOf(AccessFeature.CALLS)
+        "phone" -> setOf(AccessFeature.CALL_PHONE)
+        "contacts" -> setOf(AccessFeature.CONTACTS)
+        "phone_state" -> setOf(AccessFeature.PHONE_NUMBER)
+        "media", "storage", "all_files" -> managedFileAccessFeatures
+        "notification_listener" -> setOf(AccessFeature.NOTIFICATIONS)
+        else -> null
+    }
+
+    /** Panel key for a web-app AccessFeature name (the manual request's payload), e.g. "FILES" -> "all_files". */
+    fun keyForFeature(name: String): String? {
+        val f = runCatching { AccessFeature.valueOf(name.trim().uppercase()) }.getOrNull() ?: return null
+        return FEATURES.map { it.key }.firstOrNull { plainFeatures(it)?.contains(f) == true }
+    }
+
+    private fun plainGranted(features: Set<AccessFeature>): Boolean =
+        features.all { it.plainSystemGranted() } && Prefs.apiAccessFeatures.value.containsAll(features)
+
+    /**
+     * Opens the web app's own access dialog ("Allow remote access to Files on this device?" -> Grant access).
+     * Identical to SystemAppHost "systemRequestAccess"; the user still taps Grant on the phone.
+     */
+    fun requestViaWebAccessDialog(ctx: Context, features: Set<AccessFeature>) {
+        val app = ctx.applicationContext
+        val feature = if (AccessFeature.FILES in features) AccessFeature.FILES else features.first()
+        mainHandler.post {
+            MainViewModel.pendingWebAccessRequest.value = WebAccessRequest(feature)
+            runCatching {
+                val main = Intent(app, Class.forName("com.ismartcoding.plain.MainActivity"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                app.startActivity(main)
+            }.onFailure { LogCat.w("$TAG: could not open app for access dialog: ${it.message}") }
+        }
+    }
+
     fun isGranted(ctx: Context, key: String): Boolean {
         val f = feature(key) ?: return true
+        plainFeatures(key)?.let { return plainGranted(it) }
         if (f.runtime.isNotEmpty()) return f.runtime.all { has(ctx, it) }
         return when (key) {
             "all_files" -> Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
@@ -117,6 +168,10 @@ object AccessRequests {
                     put("key", f.key)
                     put("label", f.label)
                     put("granted", isGranted(ctx, f.key))
+                    plainFeatures(f.key)?.let { fs ->
+                        put("web_features", buildJsonArray { fs.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.name)) } })
+                        put("web_enabled", Prefs.apiAccessFeatures.value.containsAll(fs))
+                    }
                 })
             }
         })
@@ -200,9 +255,11 @@ object AccessRequests {
                 },
             )
         }
-        val allowPi = pendingAction(app, 9922, f.key, by, ACTION_ALLOW)
+        // 4.0.13: Allow / Open chat open an activity directly. A broadcast receiver that then starts an activity
+        // (notification trampoline) is blocked on Android 12+, so tapping Allow used to do nothing.
+        val allowPi = activityAction(app, 9922, PROMPT_ACTIVITY_CLASS, f.key, by, ACTION_ALLOW)
         val declinePi = pendingAction(app, 9923, f.key, by, ACTION_DECLINE)
-        val chatPi = pendingAction(app, 9924, f.key, by, ACTION_CHAT)
+        val chatPi = activityAction(app, 9924, ACTIVITY_CLASS, f.key, by, ACTION_CHAT)
         val icon = app.resources.getIdentifier("notification", "drawable", app.packageName).takeIf { it != 0 } ?: app.applicationInfo.icon
         val n = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(icon)
@@ -221,6 +278,17 @@ object AccessRequests {
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
         if (includeOverlay) { /* overlay handled by caller */ }
+    }
+
+    private fun activityAction(app: Context, req: Int, cls: String, key: String, by: String, action: String): PendingIntent {
+        val i = Intent().apply {
+            component = ComponentName(app.packageName, cls)
+            putExtra(EXTRA_PERMISSION, key)
+            putExtra(EXTRA_REQUESTED_BY, by)
+            putExtra(EXTRA_ACTION, action)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(app, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun pendingAction(app: Context, req: Int, key: String, by: String, action: String): PendingIntent {

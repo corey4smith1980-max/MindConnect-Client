@@ -1,310 +1,4 @@
-package com.ismartcoding.plain.agent
-
-import android.app.ActivityManager
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.ImageReader
-import android.media.projection.MediaProjection
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.os.BatteryManager
-import android.os.Build
-import android.os.Environment
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.StatFs
-import android.util.Base64
-import com.google.crypto.tink.subtle.Ed25519Sign
-import com.ismartcoding.plain.MainActivity
-import com.ismartcoding.plain.rust.native.RustNativeBindings
-import com.ismartcoding.plain.activityManager
-import com.ismartcoding.plain.batteryManager
-import com.ismartcoding.plain.clipboardManager
-import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlAction
-import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlInput
-import com.ismartcoding.plain.features.settings.MindCoreUpdatePlatform
-import com.ismartcoding.plain.lib.logcat.LogCat
-import com.ismartcoding.plain.platform.isUPlus
-import com.ismartcoding.plain.services.PlainAccessibilityService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.floatOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import okio.ByteString.Companion.toByteString
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.UUID
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-
-/**
- * Native MindCore-Desk CDAP Android Agent.
- * Auto-enrolls via POST /api/devices/register with Ed25519 identity proof,
- * maintains a persistent cdap-v1 WebSocket session to the configured MindCore-Desk
- * server, and bridges telemetry, clipboard, files, screen capture, and touch.
- */
-object BetterDeskCdapAgent {
-    private const val TAG = "MindCore-DeskAgent"
-    private const val PREFS_NAME = "betterdesk_agent_identity"
-    private const val KEY_DEVICE_ID = "device_id"
-    private const val KEY_UUID = "device_uuid"
-    private const val KEY_PRIV_B64 = "ed25519_priv_b64"
-    private const val KEY_PUB_B64 = "ed25519_pub_b64"
-    private const val KEY_DEVICE_TOKEN = "device_token"
-    private const val KEY_SERVER_FINGERPRINT = "enrolled_server_fingerprint"
-    private const val FRAME_HEADER_SIZE = 64
-
-    private val json = Json { ignoreUnknownKeys = true }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val started = AtomicBoolean(false)
-
-    private val _uiState = MutableStateFlow(AgentUiState(supported = true))
-    val uiState: StateFlow<AgentUiState> = _uiState.asStateFlow()
-
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .pingInterval(25, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private data class AgentIdentity(
-        val deviceId: String,
-        val uuid: String,
-        val privateKey: ByteArray,
-        val publicKeyB64: String,
-    )
-
-    @Volatile
-    private var appContextRef: Context? = null
-
-    @Volatile
-    private var activeWebSocket: WebSocket? = null
-
-    @Volatile
-    private var heartbeatJob: Job? = null
-
-    @Volatile
-    private var mainLoopJob: Job? = null
-
-    @Volatile
-    private var activeDesktopSessionId: String? = null
-
-    @Volatile
-    private var desktopCaptureJob: Job? = null
-
-    @Volatile
-    private var mediaProjectionRef: MediaProjection? = null
-
-    /** True while a screen-capture grant is attached (answers console status requests only). */
-    fun hasScreenCapture(): Boolean = mediaProjectionRef != null
-
-    @Volatile
-    private var projectionFromAgentService: Boolean = false
-
-    private data class PendingDesktop(val sessionId: String, val quality: Int, val fps: Int)
-
-    @Volatile
-    private var pendingDesktop: PendingDesktop? = null
-
-    @Volatile
-    private var lastConsentResult: Boolean? = null
-
-    @Volatile
-    private var consentWaitJob: Job? = null
-
-    private var captureVirtualDisplay: VirtualDisplay? = null
-    private var captureImageReader: ImageReader? = null
-    private var captureThread: HandlerThread? = null
-
-    fun start(context: Context) {
-        val appCtx = context.applicationContext
-        appContextRef = appCtx
-        BetterDeskAgentConfig.ensureLoaded(appCtx)
-        val identity = loadOrCreateIdentity(appCtx)
-        _uiState.update {
-            it.copy(
-                supported = true,
-                deviceId = identity.deviceId,
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                serverProfile = BetterDeskAgentConfig.profile.name,
-                serverProfileLabel = BetterDeskAgentConfig.profileLabel,
-                lanHost = BetterDeskAgentConfig.lanHost,
-                serverLocked = BetterDeskAgentConfig.serverLocked,
-                lanOptionEnabled = BetterDeskAgentConfig.lanOptionEnabled,
-                idPort = BetterDeskAgentConfig.idPort,
-                relayPort = BetterDeskAgentConfig.relayPort,
-                accessibilityEnabled = PlainAccessibilityService.isEnabled(appCtx),
-                projectionActive = mediaProjectionRef != null,
-            )
-        }
-        if (!started.compareAndSet(false, true)) return
-        registerNetworkCallback(appCtx)
-
-        mainLoopJob = scope.launch {
-            var backoffMs = 2_000L
-            while (isActive) {
-                try {
-                    val ctx = appContextRef ?: break
-                    val currentIdentity = loadOrCreateIdentity(ctx)
-                    val token = ensureEnrolled(ctx, currentIdentity)
-                    if (token.isNullOrBlank()) {
-                        BetterDeskAgentConfig.noteConnectionFailure()
-                        publishEndpoint()
-                        delay(backoffMs)
-                        backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
-                        continue
-                    }
-                    backoffMs = 2_000L
-                    connectCdapSession(ctx, currentIdentity, token)
-                } catch (t: Throwable) {
-                    LogCat.e("$TAG: agent loop error: ${t.message}")
-                    BetterDeskAgentConfig.noteConnectionFailure()
-                    publishEndpoint()
-                    _uiState.update {
-                        it.copy(
-                            connectionState = AgentConnectionState.ERROR,
-                            statusMessage = t.message ?: "Connection error",
-                        )
-                    }
-                }
-                delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
-            }
-        }
-    }
-
-    fun stop() {
-        started.set(false)
-        stopDesktopSession()
-        heartbeatJob?.cancel()
-        heartbeatJob = null
-        mainLoopJob?.cancel()
-        mainLoopJob = null
-        activeWebSocket?.close(1000, "agent stopped")
-        activeWebSocket = null
-        _uiState.update {
-            it.copy(
-                connectionState = AgentConnectionState.DISCONNECTED,
-                statusMessage = "Stopped",
-            )
-        }
-    }
-
-    fun reconnectNow(context: Context) {
-        appContextRef = context.applicationContext
-        stop()
-        start(context)
-    }
-
-    private fun publishEndpoint() {
-        _uiState.update {
-            it.copy(
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                serverProfile = BetterDeskAgentConfig.profile.name,
-                serverProfileLabel = BetterDeskAgentConfig.profileLabel,
-                lanHost = BetterDeskAgentConfig.lanHost,
-            )
-        }
-    }
-
-    /** Switch to the permanent public server and reconnect. */
-    fun switchToPublic(context: Context) {
-        BetterDeskAgentConfig.usePublic(context.applicationContext)
-        publishEndpoint()
-        reconnectNow(context)
-    }
-
-    /** Switch to a LAN server and reconnect. Returns false if the host was rejected. */
-    fun switchToLan(context: Context, host: String, serverKey: String = ""): Boolean {
-        val ok = BetterDeskAgentConfig.useLan(context.applicationContext, host, serverKey)
-        if (ok) {
-            publishEndpoint()
-            reconnectNow(context)
-        }
-        return ok
-    }
-
-    @Volatile
-    private var networkCallbackRegistered = false
-
-    private fun registerNetworkCallback(context: Context) {
-        if (networkCallbackRegistered) return
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                val state = _uiState.value.connectionState
-                if (started.get() && (state == AgentConnectionState.ERROR || state == AgentConnectionState.DISCONNECTED)) {
-                    val ctx = appContextRef ?: return
-                    scope.launch {
-                        delay(500L)
-                        if (started.get() && activeWebSocket == null) {
-                            reconnectNow(ctx)
-                        }
-                    }
-                }
-            }
-        }
-        runCatching {
-            cm.registerNetworkCallback(request, cb)
-            networkCallbackRegistered = true
-        }
-    }
-
-    fun refreshPermissions(context: Context) {
-        val appCtx = context.applicationContext
-        appContextRef = appCtx
-        val identity = loadOrCreateIdentity(appCtx)
-        _uiState.update {
-            it.copy(
-                supported = true,
-                deviceId = identity.deviceId,
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                accessibilityEnabled = PlainAccessibilityService.isEnabled(appCtx),
-                projectionActive = mediaProjectionRef != null,
+[... earlier output omitted: 333 lines, 12815 characters dropped from the start ...]
             )
         }
     }
@@ -466,6 +160,9 @@ object BetterDeskCdapAgent {
 
     private suspend fun connectCdapSession(context: Context, identity: AgentIdentity, deviceToken: String) {
         val doneSignal = AtomicBoolean(false)
+        val attempt = Any()
+        currentAttempt = attempt
+        fun isCurrent() = currentAttempt === attempt && started.get()
         _uiState.update {
             it.copy(
                 connectionState = AgentConnectionState.CONNECTING,
@@ -479,6 +176,11 @@ object BetterDeskCdapAgent {
 
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!isCurrent()) {
+                    runCatching { webSocket.close(1000, "superseded") }
+                    doneSignal.set(true)
+                    return
+                }
                 activeWebSocket = webSocket
                 val authPayload = buildJsonObject {
                     put("method", "device_token")
@@ -490,6 +192,7 @@ object BetterDeskCdapAgent {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (!isCurrent() || activeWebSocket !== webSocket) return
                 scope.launch {
                     handleServerMessage(context, webSocket, identity, text)
                 }
@@ -500,16 +203,24 @@ object BetterDeskCdapAgent {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                _uiState.update {
-                    it.copy(
-                        connectionState = AgentConnectionState.DISCONNECTED,
-                        statusMessage = reason.ifBlank { "Disconnected" },
-                    )
+                if (currentAttempt === attempt) {
+                    _uiState.update {
+                        it.copy(
+                            connectionState = AgentConnectionState.DISCONNECTED,
+                            statusMessage = reason.ifBlank { "Disconnected" },
+                        )
+                    }
+                    cleanupConnection(webSocket)
                 }
-                cleanupConnection(doneSignal)
+                doneSignal.set(true)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (currentAttempt !== attempt) {
+                    // A superseded socket failing late: never touch the live connection's state.
+                    doneSignal.set(true)
+                    return
+                }
                 if (response?.code == 401 || response?.code == 403) {
                     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().remove(KEY_DEVICE_TOKEN).apply()
@@ -522,22 +233,34 @@ object BetterDeskCdapAgent {
                         statusMessage = t.message ?: "Connection failed",
                     )
                 }
-                cleanupConnection(doneSignal)
+                cleanupConnection(webSocket)
+                doneSignal.set(true)
             }
         }
 
-        httpClient.newWebSocket(request, listener)
-        while (!doneSignal.get() && started.get()) {
+        val socket = httpClient.newWebSocket(request, listener)
+        if (currentAttempt === attempt) currentAttemptSocket = socket
+        while (!doneSignal.get() && isCurrent()) {
             delay(1_000L)
+        }
+        if (!doneSignal.get()) {
+            // Superseded or stopped while still open: close this socket so it can never linger on the server.
+            runCatching { socket.close(1000, "superseded") }
+            if (activeWebSocket === socket) activeWebSocket = null
+        }
+        if (currentAttempt === attempt) {
+            currentAttempt = null
+            currentAttemptSocket = null
         }
     }
 
-    private fun cleanupConnection(doneSignal: AtomicBoolean) {
+    /** Clears the shared connection state, but only if it still belongs to [ws]. */
+    private fun cleanupConnection(ws: WebSocket) {
+        if (activeWebSocket !== null && activeWebSocket !== ws) return
         stopDesktopSession()
         heartbeatJob?.cancel()
         heartbeatJob = null
         activeWebSocket = null
-        doneSignal.set(true)
     }
 
     private fun handleServerMessage(
@@ -810,7 +533,10 @@ object BetterDeskCdapAgent {
                 val result = runCatching {
                     val op = runCatching { cmdValue?.get("op")?.jsonPrimitive?.content }.getOrNull().orEmpty()
                     if (action == "request" || op == "request") {
-                        val key = cmdValue?.get("permission")?.jsonPrimitive?.content.orEmpty()
+                        // 4.0.13: also accept the web app's own payload ({feature: "FILES"}), same as its manual request.
+                        val feat = runCatching { cmdValue?.get("feature")?.jsonPrimitive?.content }.getOrNull().orEmpty()
+                        val key = cmdValue?.get("permission")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                            ?: AccessRequests.keyForFeature(feat).orEmpty()
                         val by = cmdValue?.get("by")?.jsonPrimitive?.content.orEmpty()
                         AccessRequests.request(context, key, by)
                     } else {
