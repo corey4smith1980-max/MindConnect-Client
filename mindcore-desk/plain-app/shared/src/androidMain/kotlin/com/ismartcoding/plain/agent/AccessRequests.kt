@@ -86,6 +86,8 @@ object AccessRequests {
         if (Build.VERSION.SDK_INT >= 31) add(Feature("bluetooth", "Nearby devices", "Reports Bluetooth status.", listOf(Manifest.permission.BLUETOOTH_CONNECT)))
         add(Feature("all_files", "All files access", "Lets the admin web app browse and transfer files.", emptyList()))
         add(Feature("battery", "Battery exemption", "Stops Android from killing the agent in the background.", emptyList()))
+        // 4.0.14: "Install unknown apps" for installs sent from the web app's Apps page (Android still confirms each install).
+        add(Feature("install_apps", "Install apps", "Lets the admin send app installs from the web app. Android still asks you to confirm each one.", emptyList()))
         add(Feature("overlay", "Display over other apps", "Lets MindCore-Desk show access requests over whatever is on screen.", emptyList()))
         add(Feature("notification_listener", "Notification access", "Shows this phone's notifications in the admin web app.", emptyList()))
         add(Feature("accessibility", "Accessibility (remote control)", "Lets the admin tap, swipe and type during a screen share you can see.", emptyList()))
@@ -93,7 +95,8 @@ object AccessRequests {
     }
 
     /** Setup / reminder queue — never includes screen_capture (that is asked only for an active session). */
-    fun setupMissing(ctx: Context): List<Feature> = missing(ctx).filter { it.key != "screen_capture" }
+    // 4.0.14: install_apps is asked only when an install is sent (not in the start-up / reminder queue).
+    fun setupMissing(ctx: Context): List<Feature> = missing(ctx).filter { it.key != "screen_capture" && it.key != "install_apps" }
 
     fun feature(key: String): Feature? = FEATURES.firstOrNull { it.key == key }
 
@@ -151,6 +154,7 @@ object AccessRequests {
             "all_files" -> Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
             "battery" -> (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
             "overlay" -> Settings.canDrawOverlays(ctx)
+            "install_apps" -> runCatching { ctx.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
             "notification_listener" -> (Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: "")
                 .split(":").any { it.contains(ctx.packageName) }
             "accessibility" -> runCatching { PlainAccessibilityService.isEnabled(ctx) }.getOrDefault(false)
@@ -409,6 +413,7 @@ object AccessRequests {
         "all_files" -> allFilesSettingsIntent(context)
         "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:${context.packageName}"))
         "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        "install_apps" -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
         "notification_listener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         else -> null

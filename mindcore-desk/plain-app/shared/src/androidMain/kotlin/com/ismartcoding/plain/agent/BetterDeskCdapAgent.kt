@@ -1,428 +1,4 @@
-package com.ismartcoding.plain.agent
-
-import android.app.ActivityManager
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.ImageReader
-import android.media.projection.MediaProjection
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.os.BatteryManager
-import android.os.Build
-import android.os.Environment
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.StatFs
-import android.util.Base64
-import com.google.crypto.tink.subtle.Ed25519Sign
-import com.ismartcoding.plain.MainActivity
-import com.ismartcoding.plain.rust.native.RustNativeBindings
-import com.ismartcoding.plain.activityManager
-import com.ismartcoding.plain.batteryManager
-import com.ismartcoding.plain.clipboardManager
-import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlAction
-import com.ismartcoding.plain.features.screenmirror.ScreenMirrorControlInput
-import com.ismartcoding.plain.features.settings.MindCoreUpdatePlatform
-import com.ismartcoding.plain.lib.logcat.LogCat
-import com.ismartcoding.plain.platform.isUPlus
-import com.ismartcoding.plain.services.PlainAccessibilityService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.floatOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import okio.ByteString.Companion.toByteString
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.UUID
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-
-/**
- * Native MindCore-Desk CDAP Android Agent.
- * Auto-enrolls via POST /api/devices/register with Ed25519 identity proof,
- * maintains a persistent cdap-v1 WebSocket session to the configured MindCore-Desk
- * server, and bridges telemetry, clipboard, files, screen capture, and touch.
- */
-object BetterDeskCdapAgent {
-    private const val TAG = "MindCore-DeskAgent"
-    private const val PREFS_NAME = "betterdesk_agent_identity"
-    private const val KEY_DEVICE_ID = "device_id"
-    private const val KEY_UUID = "device_uuid"
-    private const val KEY_PRIV_B64 = "ed25519_priv_b64"
-    private const val KEY_PUB_B64 = "ed25519_pub_b64"
-    private const val KEY_DEVICE_TOKEN = "device_token"
-    private const val KEY_SERVER_FINGERPRINT = "enrolled_server_fingerprint"
-    private const val FRAME_HEADER_SIZE = 64
-
-    private val json = Json { ignoreUnknownKeys = true }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val started = AtomicBoolean(false)
-
-    private val _uiState = MutableStateFlow(AgentUiState(supported = true))
-    val uiState: StateFlow<AgentUiState> = _uiState.asStateFlow()
-
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .pingInterval(25, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private data class AgentIdentity(
-        val deviceId: String,
-        val uuid: String,
-        val privateKey: ByteArray,
-        val publicKeyB64: String,
-    )
-
-    @Volatile
-    private var appContextRef: Context? = null
-
-    @Volatile
-    private var activeWebSocket: WebSocket? = null
-
-    /**
-     * 4.0.13: identity of the CDAP connection attempt that currently owns the agent state. Callbacks from an
-     * older socket (closing late after a reconnect) must not touch the new connection: before this, a stale
-     * onClosed() cancelled the NEW connection's heartbeat and cleared activeWebSocket, so the server dropped the
-     * phone after ~60-90 s (heartbeat timeout) and the network callback opened a second, duplicate connection.
-     */
-    @Volatile
-    private var currentAttempt: Any? = null
-
-    @Volatile
-    private var currentAttemptSocket: WebSocket? = null
-
-    /** Set by the network callback to cut the reconnect backoff short (instead of a full stop()/start()). */
-    @Volatile
-    private var wakeLoop = false
-
-    @Volatile
-    private var heartbeatJob: Job? = null
-
-    @Volatile
-    private var mainLoopJob: Job? = null
-
-    @Volatile
-    private var activeDesktopSessionId: String? = null
-
-    @Volatile
-    private var desktopCaptureJob: Job? = null
-
-    @Volatile
-    private var mediaProjectionRef: MediaProjection? = null
-
-    /** True while a screen-capture grant is attached (answers console status requests only). */
-    fun hasScreenCapture(): Boolean = mediaProjectionRef != null
-
-    @Volatile
-    private var projectionFromAgentService: Boolean = false
-
-    private data class PendingDesktop(val sessionId: String, val quality: Int, val fps: Int)
-
-    @Volatile
-    private var pendingDesktop: PendingDesktop? = null
-
-    @Volatile
-    private var lastConsentResult: Boolean? = null
-
-    @Volatile
-    private var consentWaitJob: Job? = null
-
-    private var captureVirtualDisplay: VirtualDisplay? = null
-    private var captureImageReader: ImageReader? = null
-    private var captureThread: HandlerThread? = null
-
-    fun start(context: Context) {
-        val appCtx = context.applicationContext
-        appContextRef = appCtx
-        BetterDeskAgentConfig.ensureLoaded(appCtx)
-        val identity = loadOrCreateIdentity(appCtx)
-        _uiState.update {
-            it.copy(
-                supported = true,
-                deviceId = identity.deviceId,
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                serverProfile = BetterDeskAgentConfig.profile.name,
-                serverProfileLabel = BetterDeskAgentConfig.profileLabel,
-                lanHost = BetterDeskAgentConfig.lanHost,
-                serverLocked = BetterDeskAgentConfig.serverLocked,
-                lanOptionEnabled = BetterDeskAgentConfig.lanOptionEnabled,
-                idPort = BetterDeskAgentConfig.idPort,
-                relayPort = BetterDeskAgentConfig.relayPort,
-                accessibilityEnabled = PlainAccessibilityService.isEnabled(appCtx),
-                projectionActive = mediaProjectionRef != null,
-            )
-        }
-        if (!started.compareAndSet(false, true)) return
-        registerNetworkCallback(appCtx)
-
-        mainLoopJob = scope.launch {
-            var backoffMs = 2_000L
-            while (isActive) {
-                try {
-                    val ctx = appContextRef ?: break
-                    val currentIdentity = loadOrCreateIdentity(ctx)
-                    val token = ensureEnrolled(ctx, currentIdentity)
-                    if (token.isNullOrBlank()) {
-                        BetterDeskAgentConfig.noteConnectionFailure()
-                        publishEndpoint()
-                        sleepBackoff(backoffMs)
-                        backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
-                        continue
-                    }
-                    backoffMs = 2_000L
-                    connectCdapSession(ctx, currentIdentity, token)
-                } catch (t: Throwable) {
-                    LogCat.e("$TAG: agent loop error: ${t.message}")
-                    BetterDeskAgentConfig.noteConnectionFailure()
-                    publishEndpoint()
-                    _uiState.update {
-                        it.copy(
-                            connectionState = AgentConnectionState.ERROR,
-                            statusMessage = t.message ?: "Connection error",
-                        )
-                    }
-                }
-                sleepBackoff(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
-            }
-        }
-    }
-
-    fun stop() {
-        started.set(false)
-        stopDesktopSession()
-        heartbeatJob?.cancel()
-        heartbeatJob = null
-        mainLoopJob?.cancel()
-        mainLoopJob = null
-        val open = activeWebSocket
-        val attemptSocket = currentAttemptSocket
-        currentAttempt = null
-        currentAttemptSocket = null
-        activeWebSocket = null
-        runCatching { open?.close(1000, "agent stopped") }
-        if (attemptSocket != null && attemptSocket !== open) runCatching { attemptSocket.cancel() }
-        _uiState.update {
-            it.copy(
-                connectionState = AgentConnectionState.DISCONNECTED,
-                statusMessage = "Stopped",
-            )
-        }
-    }
-
-    /** Reconnect backoff that the network callback can cut short (wakeLoop). */
-    private suspend fun sleepBackoff(ms: Long) {
-        val end = System.currentTimeMillis() + ms
-        while (System.currentTimeMillis() < end) {
-            if (wakeLoop) {
-                wakeLoop = false
-                return
-            }
-            delay(250L)
-        }
-    }
-
-    fun reconnectNow(context: Context) {
-        appContextRef = context.applicationContext
-        stop()
-        start(context)
-    }
-
-    private fun publishEndpoint() {
-        _uiState.update {
-            it.copy(
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                serverProfile = BetterDeskAgentConfig.profile.name,
-                serverProfileLabel = BetterDeskAgentConfig.profileLabel,
-                lanHost = BetterDeskAgentConfig.lanHost,
-            )
-        }
-    }
-
-    /** Switch to the permanent public server and reconnect. */
-    fun switchToPublic(context: Context) {
-        BetterDeskAgentConfig.usePublic(context.applicationContext)
-        publishEndpoint()
-        reconnectNow(context)
-    }
-
-    /** Switch to a LAN server and reconnect. Returns false if the host was rejected. */
-    fun switchToLan(context: Context, host: String, serverKey: String = ""): Boolean {
-        val ok = BetterDeskAgentConfig.useLan(context.applicationContext, host, serverKey)
-        if (ok) {
-            publishEndpoint()
-            reconnectNow(context)
-        }
-        return ok
-    }
-
-    @Volatile
-    private var networkCallbackRegistered = false
-
-    private fun registerNetworkCallback(context: Context) {
-        if (networkCallbackRegistered) return
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                // 4.0.13: never stop()/start() from here. That orphaned a live socket and opened a duplicate
-                // connection ("replacing existing connection" on the server). Just wake the reconnect loop.
-                if (started.get() && activeWebSocket == null) wakeLoop = true
-            }
-        }
-        runCatching {
-            cm.registerNetworkCallback(request, cb)
-            networkCallbackRegistered = true
-        }
-    }
-
-    fun refreshPermissions(context: Context) {
-        val appCtx = context.applicationContext
-        appContextRef = appCtx
-        val identity = loadOrCreateIdentity(appCtx)
-        _uiState.update {
-            it.copy(
-                supported = true,
-                deviceId = identity.deviceId,
-                serverEndpoint = BetterDeskAgentConfig.idServer,
-                accessibilityEnabled = PlainAccessibilityService.isEnabled(appCtx),
-                projectionActive = mediaProjectionRef != null,
-            )
-        }
-    }
-
-    /**
-     * Attaches a MediaProjection for live JPEG frame streaming over CDAP
-     * without requiring the stock RustDesk app.
-     */
-    fun attachMediaProjection(projection: MediaProjection?, fromAgentService: Boolean = false) {
-        if (projection == null && !fromAgentService && projectionFromAgentService) {
-            return
-        }
-        mediaProjectionRef = projection
-        projectionFromAgentService = projection != null && fromAgentService
-        if (projection == null) {
-            stopDesktopSession()
-        }
-        _uiState.update {
-            it.copy(projectionActive = projection != null)
-        }
-        if (projection != null) {
-            tryBeginPendingDesktop()
-        }
-    }
-
-    fun onScreenCaptureConsentResult(granted: Boolean) {
-        lastConsentResult = granted
-        if (granted) {
-            tryBeginPendingDesktop()
-        }
-    }
-
-    private fun tryBeginPendingDesktop() {
-        val pending = pendingDesktop ?: return
-        val projection = mediaProjectionRef ?: return
-        val ctx = appContextRef ?: return
-        val ws = activeWebSocket ?: return
-        if (pendingDesktop?.sessionId != pending.sessionId) return
-        pendingDesktop = null
-        consentWaitJob?.cancel()
-        consentWaitJob = null
-        appContextRef?.let { ScreenCaptureConsentActivity.dismissPrompt(it) }
-        beginDesktopSession(ctx, ws, pending)
-    }
-
-    fun getDeviceId(context: Context): String = loadOrCreateIdentity(context).deviceId
-
-    private fun loadOrCreateIdentity(context: Context): AgentIdentity {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        var deviceId = prefs.getString(KEY_DEVICE_ID, null)
-        var uuid = prefs.getString(KEY_UUID, null)
-        var privB64 = prefs.getString(KEY_PRIV_B64, null)
-        var pubB64 = prefs.getString(KEY_PUB_B64, null)
-
-        if (deviceId.isNullOrBlank() || uuid.isNullOrBlank() || privB64.isNullOrBlank() || pubB64.isNullOrBlank()) {
-            val suffix = ByteArray(4).also { SecureRandom().nextBytes(it) }
-                .joinToString("") { "%02X".format(it) }
-            deviceId = "MESCROW-$suffix"
-            uuid = UUID.randomUUID().toString()
-            val kp = Ed25519Sign.KeyPair.newKeyPair()
-            privB64 = Base64.encodeToString(kp.privateKey, Base64.NO_WRAP)
-            pubB64 = Base64.encodeToString(kp.publicKey, Base64.NO_WRAP)
-            prefs.edit()
-                .putString(KEY_DEVICE_ID, deviceId)
-                .putString(KEY_UUID, uuid)
-                .putString(KEY_PRIV_B64, privB64)
-                .putString(KEY_PUB_B64, pubB64)
-                .apply()
-        }
-
-        return AgentIdentity(
-            deviceId = deviceId,
-            uuid = uuid,
-            privateKey = Base64.decode(privB64, Base64.NO_WRAP),
-            publicKeyB64 = pubB64,
-        )
-    }
-
-    private fun ensureEnrolled(context: Context, identity: AgentIdentity): String? {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val serverFingerprint = BetterDeskAgentConfig.enrollmentFingerprint
-        val savedFingerprint = prefs.getString(KEY_SERVER_FINGERPRINT, null)
-        if (savedFingerprint != null && savedFingerprint != serverFingerprint) {
-            prefs.edit().remove(KEY_DEVICE_TOKEN).apply()
-        }
-        val cachedToken = prefs.getString(KEY_DEVICE_TOKEN, null)
-        if (!cachedToken.isNullOrBlank() && savedFingerprint == serverFingerprint) return cachedToken
-
-        val path = "/api/devices/register"
-        val url = "${BetterDeskAgentConfig.apiUrl}$path"
-        val timestamp = DateTimeFormatter.ISO_INSTANT.format(Instant.now().atOffset(ZoneOffset.UTC))
-        val nonce = UUID.randomUUID().toString()
+[... earlier output omitted: 428 lines, 16727 characters dropped from the start ...]
         val payloadToSign = "bd-enrollment-v1\nPOST\n$path\n${identity.deviceId}\n${identity.publicKeyB64}\n$timestamp\n$nonce"
         val signer = Ed25519Sign(identity.privateKey)
         val sigB64 = Base64.encodeToString(
@@ -660,6 +236,10 @@ object BetterDeskCdapAgent {
             "desktop_start" -> handleDesktopStart(context, ws, payload)
             "desktop_input" -> handleDesktopInput(context, payload)
             "desktop_end" -> stopDesktopSession()
+
+            // 4.0.14: remote camera (front/back) for the web app's Camera page (server cdap-video channel).
+            "video_start" -> handleVideoStart(context, ws, payload)
+            "video_end" -> CameraStreamService.stopSession(payload["session_id"]?.jsonPrimitive?.content)
         }
     }
 
@@ -698,6 +278,7 @@ object BetterDeskCdapAgent {
                 add(JsonPrimitive("file_transfer"))
                 add(JsonPrimitive("clipboard"))
                 add(JsonPrimitive("screenshot"))
+                add(JsonPrimitive("video_stream"))
             })
             put("heartbeat_interval", 15)
             put("widgets", buildJsonArray {
@@ -775,6 +356,25 @@ object BetterDeskCdapAgent {
                     put("id", "access_request")
                     put("type", "text")
                     put("label", "MindCore-Desk Feature Access Requests")
+                    put("group", "MindCore-Desk")
+                    put("value", "ready")
+                })
+                add(buildJsonObject {
+                    put("id", "camera_back")
+                    put("type", "video_stream")
+                    put("label", "Back camera")
+                    put("group", "Camera")
+                })
+                add(buildJsonObject {
+                    put("id", "camera_front")
+                    put("type", "video_stream")
+                    put("label", "Front camera")
+                    put("group", "Camera")
+                })
+                add(buildJsonObject {
+                    put("id", "device_location")
+                    put("type", "text")
+                    put("label", "Device Location (Locate)")
                     put("group", "MindCore-Desk")
                     put("value", "ready")
                 })
@@ -881,6 +481,22 @@ object BetterDeskCdapAgent {
                     result.getOrNull()?.let { put("result", it) }
                     result.exceptionOrNull()?.let { put("error_message", it.message ?: "error") }
                 })
+                return
+            }
+
+            "device_location" -> {
+                // 4.0.14: Locate. Location permission is asked through the normal Grant-access request.
+                scope.launch {
+                    val result = runCatching { DeviceLocation.locate(context) }
+                    runCatching {
+                        sendEnvelope(ws, "command_response", buildJsonObject {
+                            put("command_id", commandId)
+                            put("status", if (result.isSuccess) "ok" else "error")
+                            result.getOrNull()?.let { put("result", it) }
+                            result.exceptionOrNull()?.let { put("error_message", it.message ?: "error") }
+                        })
+                    }
+                }
                 return
             }
 
@@ -1319,6 +935,58 @@ object BetterDeskCdapAgent {
             executePlainAppRpcObject(context, method, params).forEach { (k, v) -> put(k, v) }
         }
         sendEnvelope(ws, "plainapp_rpc_response", resp)
+    }
+
+    /** 4.0.14: start the visible camera stream for a server video session (stream_id camera_front / camera_back). */
+    private fun handleVideoStart(context: Context, ws: WebSocket, payload: JsonObject) {
+        val sid = payload["session_id"]?.jsonPrimitive?.content.orEmpty()
+        if (sid.isBlank()) return
+        val stream = payload["stream_id"]?.jsonPrimitive?.content.orEmpty().lowercase()
+        val facing = if (stream.contains("front") || stream == "selfie" || stream == "user") {
+            CameraStreamService.FACING_FRONT
+        } else {
+            CameraStreamService.FACING_BACK
+        }
+        val quality = (payload["quality"]?.jsonPrimitive?.intOrNull ?: 60).coerceIn(30, 85)
+        val fps = (payload["fps"]?.jsonPrimitive?.intOrNull ?: 8).coerceIn(1, 15)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            runCatching { AccessRequests.request(context, "camera", "admin web app (Camera)") }
+            sendEnvelope(ws, "video_end", buildJsonObject {
+                put("session_id", sid)
+                put("reason", "camera_permission_missing: Camera is not allowed on this phone yet. A Grant access request was sent. Tap Allow on the phone, then press Start again.")
+            })
+            return
+        }
+        CameraStreamActivity.launch(context, sid, facing, quality, fps)
+    }
+
+    /** 4.0.14: camera frame from CameraStreamService. Drops the frame if the socket is backed up. */
+    fun sendVideoFrame(sessionId: String, width: Int, height: Int, b64: String): Boolean {
+        val ws = activeWebSocket ?: return false
+        if (ws.queueSize() > 1_500_000L) return false
+        return runCatching {
+            sendEnvelope(ws, "video_frame", buildJsonObject {
+                put("session_id", sessionId)
+                put("format", "jpeg")
+                put("width", width)
+                put("height", height)
+                put("data", b64)
+                put("timestamp", System.currentTimeMillis())
+                put("key_frame", true)
+            })
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 4.0.14: tell the server (and the web app) that the camera stopped, with a readable reason. */
+    fun notifyVideoEnded(sessionId: String, reason: String) {
+        val ws = activeWebSocket ?: return
+        runCatching {
+            sendEnvelope(ws, "video_end", buildJsonObject {
+                put("session_id", sessionId)
+                put("reason", reason)
+            })
+        }
     }
 
     private fun sendEnvelope(ws: WebSocket, type: String, payload: JsonObject) {

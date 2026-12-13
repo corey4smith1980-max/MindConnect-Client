@@ -10,6 +10,11 @@ import java.io.FileInputStream
 
 internal object PackageInstallSession {
     fun write(apks: List<File>) {
+        // 4.0.14: if "Install unknown apps" is off, send the normal MindCore-Desk Grant-access request first.
+        // Android still shows its own install confirmation; nothing is bypassed.
+        if (!runCatching { appContext.packageManager.canRequestPackageInstalls() }.getOrDefault(true)) {
+            runCatching { com.ismartcoding.plain.agent.AccessRequests.request(appContext, "install_apps", "admin web app (install app)") }
+        }
         val sources = mutableListOf<FileInputStream>()
         try {
             apks.forEach { sources += it.inputStream() }

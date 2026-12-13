@@ -163,6 +163,11 @@ class AccessPromptActivity : ComponentActivity() {
                 val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
                 runCatching { settingsLauncher.launch(i) }.onFailure { waitingSettings = false; finishPrompt() }
             }
+            "install_apps" -> {
+                waitingSettings = true
+                val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                runCatching { settingsLauncher.launch(i) }.onFailure { waitingSettings = false; finishPrompt() }
+            }
             "notification_listener" -> {
                 waitingSettings = true
                 launchedRestrictedTarget = true

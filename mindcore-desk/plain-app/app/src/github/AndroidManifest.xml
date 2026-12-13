@@ -24,6 +24,11 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- 4.0.14: visible remote camera (foreground service type camera) and app installs from the web app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- 4.0.13: offer to remove the pre-rename app (com.ismartcoding.plain.debug); Android still asks the user. -->
@@ -52,6 +57,18 @@
             android:exported="false" />
         <activity
             android:name="com.ismartcoding.plain.agent.ScreenCaptureConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.PlainActivity.Translucent" />
+        <service
+            android:name="com.ismartcoding.plain.agent.CameraStreamService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+        <activity
+            android:name="com.ismartcoding.plain.agent.CameraStreamActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
