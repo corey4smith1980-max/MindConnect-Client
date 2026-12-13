@@ -131,8 +131,12 @@ android {
             } else {
                 signingConfigs.getByName("debugPinned")
             }
-            isShrinkResources = true
-            isMinifyEnabled = true
+            // MindCore-Desk 4.0.13: production release build (not debuggable). R8 is left off for now so reflection-
+            // and JNI-loaded MindCore classes cannot be stripped; CI signs with a throwaway key and the APK is
+            // re-signed with the permanent MindCore key (v3) before publishing.
+            isShrinkResources = false
+            isMinifyEnabled = false
+            isDebuggable = false
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
             }
