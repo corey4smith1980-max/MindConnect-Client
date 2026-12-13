@@ -1,6 +1,6 @@
 [package]
 name = "rustdesk-portable-packer"
-version = "1.5.0"
+version = "1.5.3"
 edition = "2021"
 description = "MindCore Desk Enterprise IT Support Agent Setup"
 
@@ -27,11 +27,11 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 Ouwatobi (IAM). AGPL-3.0."
+LegalCopyright = "Copyright © 2026 Oluwatobi (IAM). AGPL-3.0."
 ProductName = "MindCore Desk"
 OriginalFilename = "MindCore-Desk-Setup.exe"
 FileDescription = "MindCore Desk - Advanced Enterprise Remote IT Support Agent Setup"
-CompanyName = "Ouwatobi (IAM)"
+CompanyName = "Oluwatobi (IAM)"
 #ProductVersion = ""
 
 [target.'cfg(target_os="windows")'.build-dependencies]

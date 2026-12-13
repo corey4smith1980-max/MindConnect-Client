@@ -96,7 +96,7 @@ def make_parser():
         "-m",
         "--manufacturer",
         type=str,
-        default="Ouwatobi (IAM)",
+        default="Oluwatobi (IAM)",
         help="The app manufacturer.",
     )
     return parser

@@ -120,7 +120,7 @@ fn apply_agent_profile() {
     }
 }
 
-/// MindCore-Desk 1.5.2: web-assigned permanent password (developer credit: Ouwatobi (IAM)).
+/// MindCore-Desk 1.5.2: web-assigned permanent password (developer credit: Oluwatobi (IAM)).
 ///
 /// The admin web app generates and stores one strong password per device. The agent
 /// fetches it over HTTPS, authenticating with an ed25519 signature made by this device's

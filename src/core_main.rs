@@ -329,7 +329,9 @@ pub fn core_main() -> Option<CoreMainAction> {
                 return None;
             } else if args[0] == "--install-remote-printer" {
                 #[cfg(windows)]
-                if crate::platform::is_win_10_or_greater() {
+                if crate::mindcore_server::is_agent_build() {
+                    log::info!("MindCore-Desk agent: remote printer is disabled");
+                } else if crate::platform::is_win_10_or_greater() {
                     match remote_printer::install_update_printer(&crate::get_app_name()) {
                         Ok(_) => {
                             log::info!("Remote printer installed/updated successfully");

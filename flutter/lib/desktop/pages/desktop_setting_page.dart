@@ -2863,7 +2863,7 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Corey Smith (IAM)\n'
+                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Oluwatobi (IAM)\n'
                             'Based on $kUpstreamProjectName — Copyright © Purslane Ltd. / RustDesk contributors\n'
                             'Licensed under $kBetterDeskLicenseSpdx\n'
                             '${license.isEmpty ? '' : license}',

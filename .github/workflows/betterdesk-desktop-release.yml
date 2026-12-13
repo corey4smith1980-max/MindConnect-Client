@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.5.0"
+  VERSION: "1.5.3"
   # Clean full client only — never bake Support Agent custom.txt in CI.
   PRODUCT: betterdesk-desktop
   PRODUCT_SKU: betterdesk-desktop

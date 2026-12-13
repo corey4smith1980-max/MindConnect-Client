@@ -1358,7 +1358,7 @@ pub fn get_silent_install_options(printer_override: Option<bool>) -> &'static st
             printer.as_deref() == Some("1")
         }
     };
-    if install_printer && is_win_10_or_greater() {
+    if install_printer && is_win_10_or_greater() && !crate::mindcore_server::is_agent_build() {
         "desktopicon startmenu printer"
     } else {
         "desktopicon startmenu"
@@ -1678,7 +1678,10 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
         );
         reg_value_start_menu_shortcuts = "1".to_owned();
     }
-    let install_printer = options.contains("printer") && is_win_10_or_greater();
+    // MindCore managed agent: the remote printer is never installed.
+    let install_printer = options.contains("printer")
+        && is_win_10_or_greater()
+        && !crate::mindcore_server::is_agent_build();
     if install_printer {
         reg_value_printer = "1".to_owned();
     }

@@ -117,6 +117,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget buildLeftPane(BuildContext context) {
+    if (isMindCoreAgent) return buildMindCoreAgentPane(context);
     final isIncomingOnly = bind.isIncomingOnly();
     final isOutgoingOnly = bind.isOutgoingOnly();
     final isGenericSupport = isIncomingOnly &&
@@ -229,6 +230,196 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ),
         );
       }),
+    );
+  }
+
+  // ── MindCore Desk 1.5.3: Advanced Enterprise Remote IT Support agent pane ──
+  // Used only in the managed agent build (builtin option mindcore-agent=Y).
+  // No password create/generate UI: the access password is assigned from the
+  // MindCore web console and fetched by the agent. No printer / policy chrome.
+  Widget buildMindCoreAgentPane(BuildContext context) {
+    final theme = Theme.of(context);
+    final children = <Widget>[
+      _mcAgentHeader(context),
+      const SizedBox(height: 10),
+      buildIDBoard(context),
+      const SizedBox(height: 6),
+      _mcManagedCard(context),
+      Obx(() => buildHelpCards(stateGlobal.updateUrl.value)),
+      const Divider(height: 1),
+      OnlineStatusWidget(
+        onSvcStatusChanged: () {
+          if (isInHomePage()) {
+            Future.delayed(Duration(milliseconds: 300), () {
+              _updateWindowSize();
+            });
+          }
+        },
+      ).marginOnly(bottom: 2, right: 6),
+      _mcFooter(context),
+    ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (isInHomePage()) {
+        _updateWindowSize();
+      }
+    });
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Container(
+        width: 330.0,
+        color: theme.colorScheme.background,
+        child: Column(
+          children: [
+            SingleChildScrollView(
+              controller: _leftPaneScrollController,
+              child: Column(
+                key: _childKey,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+            Expanded(child: Container()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mcAgentHeader(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF0A1A33), Color(0xFF14427A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: loadIcon(40),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'MindCore Desk',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Advanced Enterprise Remote IT Support',
+                  style: TextStyle(color: Color(0xFFB9D3F5), fontSize: 11.5),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    'v$version  ·  Managed agent',
+                    style: const TextStyle(color: Colors.white, fontSize: 10.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mcManagedCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.color;
+    Widget row(IconData icon, String title, String value) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: MyTheme.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 1),
+                  Text(value, style: TextStyle(fontSize: 11, color: hint)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
+      ),
+      child: Column(
+        children: [
+          row(Icons.admin_panel_settings_outlined,
+              'Managed by your organization',
+              'Your IT team administers this PC from the MindCore web console.'),
+          row(Icons.lock_outline, 'Access password',
+              'Assigned and rotated from the web console. Nothing to set on this PC.'),
+          row(Icons.desktop_windows_outlined, 'Full remote control',
+              'Screen, keyboard, mouse, clipboard, files and restart for your IT team.'),
+          row(Icons.dns_outlined, 'Secure server', 'mindcore.network (locked)'),
+        ],
+      ),
+    );
+  }
+
+  Widget _mcFooter(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 10.5,
+      color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.85),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+      child: Column(
+        children: [
+          Text(
+            'This device is managed by your IT department. Give support the ID above when asked.',
+            textAlign: TextAlign.center,
+            style: style,
+          ),
+          const SizedBox(height: 4),
+          InkWell(
+            onTap: () => launchUrl(Uri.parse('mailto:$kMindCoreSupportEmail')),
+            child: Text(kMindCoreSupportEmail,
+                style: style.copyWith(color: MyTheme.accent)),
+          ),
+          const SizedBox(height: 2),
+          Text('MindCore Desk  ·  Developed by $kMindCoreDeveloper',
+              textAlign: TextAlign.center, style: style),
+        ],
+      ),
     );
   }
 

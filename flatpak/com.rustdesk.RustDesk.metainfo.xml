@@ -11,7 +11,7 @@
   <summary>Secure remote desktop access</summary>
   <description>
     <p>
-        MindCore-Desk is the desktop remote-control client for mindcore.network. It is developed by Corey Smith (IAM) and based on the RustDesk client.
+        MindCore-Desk is the desktop remote-control client for mindcore.network. It is developed by Oluwatobi (IAM) and based on the RustDesk client.
     </p>
     <ul>
       <li> Works on Windows, macOS, Linux, iOS, Android, Web. </li>

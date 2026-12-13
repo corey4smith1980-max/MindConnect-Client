@@ -734,6 +734,6 @@ const kBetterDeskLicenseName = 'GNU Affero General Public License v3.0';
 const kBetterDeskClientProduct = 'betterdesk-desktop';
 const kBetterDeskDisplayName = 'MindCore-Desk';
 const kBetterDeskForkAttributionTip =
-    'MindCore-Desk is developed by Corey Smith (IAM). It is based on the RustDesk client. Corresponding source is available under AGPL-3.0.';
+    'MindCore-Desk is developed by Oluwatobi (IAM). It is based on the RustDesk client. Corresponding source is available under AGPL-3.0.';
 const kBetterDeskForkAttributionTipPl =
-    'MindCore-Desk jest rozwijany przez Corey Smith (IAM) i bazuje na kliencie RustDesk. Odpowiedni kod źródłowy jest dostępny na licencji AGPL-3.0.';
+    'MindCore-Desk jest rozwijany przez Oluwatobi (IAM) i bazuje na kliencie RustDesk. Odpowiedni kod źródłowy jest dostępny na licencji AGPL-3.0.';
