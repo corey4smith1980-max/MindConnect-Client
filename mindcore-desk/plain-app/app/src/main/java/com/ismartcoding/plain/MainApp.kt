@@ -42,6 +42,8 @@ class MainApp : Application() {
                     Prefs.setLoginRequireApproval(false)
                 }
             }
+            // 4.0.13: remote access (LAN web server API) is always on; its home-page switch is hidden.
+            runCatching { com.ismartcoding.plain.platform.system.ensureRemoteAccessEnabled() }
         }
         BetterDeskAgentConfig.configure(
             idServer = BuildConfig.BETTERDESK_ID_SERVER,
