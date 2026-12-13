@@ -75,6 +75,9 @@ jobs:
   build-for-windows-flutter:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
+    # Run even if one RustDeskTempTopMostWindow matrix leg (e.g. Windows ARM64) fails, so
+    # the x64 MindCore agent installer is still produced.
+    if: ${{ !cancelled() && needs.generate-bridge.result == 'success' }}
     runs-on: ${{ matrix.job.os }}
     strategy:
       fail-fast: false
